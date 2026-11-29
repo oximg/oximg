@@ -3459,3 +3459,23 @@ fn a_capped_png_attempt_never_panics() {
     assert!(write_png(&mut out, full.len(), w, h, None, rgb, None, px, fast).unwrap());
     assert!(out == full);
 }
+
+/// Issue #27's own example is 7360x4912 into a 500 box: 14.7, in the
+/// le=16 bucket. A source that was not resized is 1, and a rotated
+/// output (stored landscape, served portrait) gives the same ratio as
+/// the unrotated one.
+#[test]
+fn downscale_ratio_compares_long_sides() {
+    let r = downscale_ratio((7360, 4912), (500, 334));
+    assert!((r - 14.72).abs() < 0.01, "{r}");
+    assert_eq!(DOWNSCALE_RATIO_BOUNDS[ratio_slot(r)], 16.0);
+    assert_eq!(downscale_ratio((200, 150), (200, 150)), 1.0);
+    assert_eq!(ratio_slot(1.0), 0);
+    assert_eq!(
+        downscale_ratio((4000, 3000), (300, 400)),
+        downscale_ratio((4000, 3000), (400, 300))
+    );
+    // Exactly on a bound counts in that bound (le is inclusive).
+    assert_eq!(DOWNSCALE_RATIO_BOUNDS[ratio_slot(8.0)], 8.0);
+    assert_eq!(ratio_slot(100.0), DOWNSCALE_RATIO_BOUNDS.len());
+}
