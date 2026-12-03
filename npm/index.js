@@ -7,6 +7,9 @@
 import { Oximg, ENCODERS, FORMATS, TYPES } from "./dist/oximg.js";
 
 const NAMES = { 1: "jpeg", 2: "png", 3: "webp", 4: "avif", 5: "gif" };
+// The decoder's own ceiling: OXIMG_MAX_SRC_PIXELS defaults to 64 000 000
+// (src/config.rs), and the WASI shim passes no environment to raise it.
+const MAX_SOURCE_MP = 64;
 // Linear-memory high-water mark of a full-size decode, per pixel,
 // measured on 0.4-10.7 MP photos (6.2-6.7 for RGB, 10.2-10.7 for RGBA):
 // the estimate behind maxMemoryUsageInMB.
@@ -130,6 +133,11 @@ export function decode(jpegData, opts = {}) {
   const mp = (head.width * head.height) / 1e6;
   if (mp > maxResolutionInMP) {
     throw new OximgError(`maxResolutionInMP limit exceeded by ${(mp - maxResolutionInMP).toFixed(2)}MP`);
+  }
+  // jpeg-js's default is 100 MP; the decoder stops at 64 whatever the
+  // option says, so say that here instead of surfacing its error.
+  if (mp > MAX_SOURCE_MP) {
+    throw new OximgError(`source is ${mp.toFixed(2)}MP; @oximg/oximg decodes at most ${MAX_SOURCE_MP}MP`);
   }
   const mb = (head.width * head.height * DECODE_BYTES_PER_PX[channels]) / 2 ** 20;
   if (mb > maxMemoryUsageInMB) {

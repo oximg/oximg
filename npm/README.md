@@ -48,6 +48,7 @@ Change the import, and call `await init()` once before the first
 | CMYK / YCCK | Adobe-marked only (`cmyk_noadobe.jpg` throws); ICC ignored | all six CMYK fixtures; ICC profile applied |
 | `encode` | baseline, RGBA in | jpegli, mozjpeg fast or mozjpeg small; RGBA or RGB in, alpha dropped |
 | `quality` | 0 or unset is 50; clamped to 1–100 | the same rules, but on each encoder's own scale: compare files by size at equal quality, not by q |
+| Largest source | 100 MP by default, raise with `maxResolutionInMP` | 64 MP, the decoder's ceiling; `maxResolutionInMP` can only lower it |
 | Results | `Buffer` under Node | the same: `Buffer` under Node unless `useTArray`, otherwise `Uint8Array` |
 
 ## Numbers

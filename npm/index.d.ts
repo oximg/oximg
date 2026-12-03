@@ -13,7 +13,7 @@ export interface DecodeOptions {
   formatAsRGBA?: boolean;
   /** Return a Uint8Array even where Buffer exists. */
   useTArray?: boolean;
-  /** Refuse larger sources before decoding. Default 100. */
+  /** Refuse larger sources before decoding. Default 100; the decoder's own ceiling is 64. */
   maxResolutionInMP?: number;
   /** Refuse sources whose decode is estimated to need more. Default 512. */
   maxMemoryUsageInMB?: number;

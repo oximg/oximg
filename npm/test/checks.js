@@ -112,6 +112,16 @@ export async function runChecks(api, load) {
   throws(() => api.decode(png), /not a JPEG/, "decode(png)");
   throws(() => api.decode(jpeg, { maxResolutionInMP: 0.01 }), /maxResolutionInMP/, "maxResolutionInMP");
   throws(() => api.decode(jpeg, { maxMemoryUsageInMB: 0.01 }), /maxMemoryUsageInMB/, "maxMemoryUsageInMB");
+  // The decoder's 64 MP ceiling holds whatever maxResolutionInMP says:
+  // photo.jpg with its frame header claiming 8192x8192.
+  const huge = jpeg.slice();
+  for (let i = 2; ; i += 2 + ((huge[i + 2] << 8) | huge[i + 3])) {
+    if (huge[i + 1] >= 0xc0 && huge[i + 1] <= 0xc2) {
+      huge.set([0x20, 0x00, 0x20, 0x00], i + 5);
+      break;
+    }
+  }
+  throws(() => api.decode(huge, { maxResolutionInMP: 1000 }), /at most 64MP/, "64 MP ceiling");
   throws(() => api.encode({ data: new Uint8Array(10), width: 4, height: 4 }), /want 4x4x4/, "encode(short buffer)");
   throws(() => api.encode(photo, 80, { encoder: "nope" }), /unknown encoder/, "encode(unknown encoder)");
   throws(() => api.encode({ data: new Uint8Array(65501 * 4), width: 65501, height: 1 }), /65500/, "encode(65501 px)");
