@@ -13,3 +13,10 @@ rubygem/oximg/ext/Cargo.lock
 # Claude Code: per-machine settings and agent worktrees
 .claude/settings.local.json
 .claude/worktrees/
+# npm/build.sh output: the wasm module, its shim, and the copied licenses
+npm/dist/
+npm/node_modules/
+npm/LICENSE
+npm/THIRD-PARTY-LICENSES.md
+npm/*.tgz
+npm/test-results/

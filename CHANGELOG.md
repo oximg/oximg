@@ -12,6 +12,17 @@ HTTP interface without notice.
 
 ### Added
 
+- **`@oximg/oximg` on npm is a real package** (#208). It was a name
+  reservation. It ships the wasm build with jpeg-js's `decode` and
+  `encode` (RGBA or RGB; jpegli, mozjpeg fast or mozjpeg small), plus
+  `transform` (the server pipeline: resize to JPEG, PNG or WebP) and
+  `probe`. A corrupt input throws an `OximgError`, and the next call
+  gets a fresh instance. Output is byte-identical in Node 20+ and in
+  Chromium, Firefox and WebKit, on the main thread and in Workers.
+  Deno and Bun pass a smoke test. The new `npm` workflow checks all of
+  this on amd64 and arm64, and a release now builds the module before
+  it publishes.
+
 - **Raw JPEG decode and encode in the wasm build** (#207). The Workers
   wasm module exports `oximg_decode` (JPEG to RGB8) and `oximg_encode`
   (RGB8 to JPEG with jpegli or mozjpeg), the jpeg-js shape. In node,
