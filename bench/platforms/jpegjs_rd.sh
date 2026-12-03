@@ -8,7 +8,8 @@
 #   bench/platforms/jpegjs_rd.sh oximg.wasm JPEGJS_DIR OUT_DIR src.png|src.jpg ...
 #
 # Needs magick, node, python3, and an ssimulacra2 CLI ($SSIM2, default
-# `ssimulacra2`; the last number it prints is the score).
+# `ssimulacra2`; the last number it prints, sign included, is the score:
+# a badly degraded image scores below 0).
 set -euo pipefail
 wasm=$1 jpegjs=$2 out=$3
 shift 3
@@ -30,7 +31,7 @@ export SSIM2=${SSIM2:-ssimulacra2} out
 find "$out/enc" -name '*.jpg' -print0 |
   xargs -0 -P "$(nproc 2>/dev/null || sysctl -n hw.ncpu)" -I{} sh -c '
     f={}; n=$(basename "$f" .jpg)
-    s=$($SSIM2 "$out/ref/${n%%__*}.png" "$f" | grep -oE "[0-9.]+" | tail -1)
+    s=$($SSIM2 "$out/ref/${n%%__*}.png" "$f" | grep -oE -- "-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?" | tail -1)
     echo "$n $(wc -c <"$f") $s"' >"$out/scores.txt"
 python3 - "$out/scores.txt" <<'EOF'
 import collections, json, math, sys
