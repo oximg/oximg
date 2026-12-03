@@ -1,5 +1,6 @@
 // oximg's wasip1 reactor behind a small JS API, shared by the Worker
-// (index.js) and the node A/B bench (bench/platforms/wasm_simd_ab.mjs).
+// (index.js) and the node benches in bench/platforms/ (wasm_simd_ab.mjs,
+// jpegjs_ab.mjs).
 
 const ENOSYS = 52, EBADF = 8;
 
@@ -43,6 +44,7 @@ function wasiImports(memory) {
 
 export const FORMATS = { jpg: 1, jpeg: 1, png: 2, webp: 3 };
 export const TYPES = { 1: "image/jpeg", 2: "image/png", 3: "image/webp" };
+export const ENCODERS = { jpegli: 0, mozfast: 1, mozsmall: 2 };
 
 export class Oximg {
   /** @param {WebAssembly.Module} module */
@@ -61,23 +63,40 @@ export class Oximg {
   }
 
   /**
+   * Copies `input` into linear memory, runs `fn(ptr, len, ...args)`, and
+   * reads back the Out it returns (seven u32 words, see lib.rs).
    * Throws WebAssembly.RuntimeError on a trap (panic=abort: libjpeg's
    * fatal errors, OOM), after which this instance must be dropped.
-   * @returns {{status: number, format: number, bytes: Uint8Array}}
+   * @returns {{status: number, format: number, bytes: Uint8Array, width: number, height: number}}
    */
-  process(src, w, h, fmt, q) {
+  call(fn, input, ...args) {
     const x = this.x;
-    const p = x.oximg_alloc(src.length);
-    new Uint8Array(x.memory.buffer, p, src.length).set(src);
+    const p = x.oximg_alloc(input.length);
+    new Uint8Array(x.memory.buffer, p, input.length).set(input);
     try {
-      const r = x.oximg_process(p, src.length, w, h, fmt, q);
+      const r = fn(p, input.length, ...args);
       const v = new DataView(x.memory.buffer);
-      const [status, format, ptr, len] = [0, 4, 8, 12].map((o) => v.getUint32(r + o, true));
+      const [status, format, ptr, len, , width, height] = [0, 4, 8, 12, 16, 20, 24].map((o) => v.getUint32(r + o, true));
       const bytes = new Uint8Array(x.memory.buffer, ptr, len).slice();
       x.oximg_out_free(r);
-      return { status, format, bytes };
+      return { status, format, bytes, width, height };
     } finally {
-      x.oximg_free(p, src.length);
+      x.oximg_free(p, input.length);
     }
+  }
+
+  /** Any image to a resized JPEG/PNG/WebP: the server pipeline. */
+  process(src, w, h, fmt, q) {
+    return this.call(this.x.oximg_process, src, w, h, fmt, q);
+  }
+
+  /** A JPEG to packed RGB8 at full size; `bytes` holds the pixels. */
+  decode(src) {
+    return this.call(this.x.oximg_decode, src);
+  }
+
+  /** Packed RGB8 to JPEG; `encoder` is one of ENCODERS. */
+  encode(rgb, w, h, q, encoder = ENCODERS.jpegli) {
+    return this.call(this.x.oximg_encode, rgb, w, h, q, encoder);
   }
 }

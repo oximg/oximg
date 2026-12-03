@@ -10,6 +10,15 @@ HTTP interface without notice.
 
 ## [Unreleased]
 
+### Added
+
+- **Raw JPEG decode and encode in the wasm build** (#207). The Workers
+  wasm module exports `oximg_decode` (JPEG to RGB8) and `oximg_encode`
+  (RGB8 to JPEG with jpegli or mozjpeg), the jpeg-js shape. In node,
+  decode is 4.3–5.5× faster than jpeg-js 0.4.4, and jpegli's files are
+  16–25% smaller at equal SSIMULACRA2. The numbers and the bench are in
+  `deploy/cloudflare-workers/README.md`.
+
 ### Fixed
 
 - **The wasm build links on Linux hosts.** jpegli-sys asks for
