@@ -13,6 +13,21 @@ reproduce them.
 | `cost.py` | Monthly USD from the measured per-transform usage, egress included |
 | `coldstart.sh` | Cold vs warm latency of a Containers deployment after it sleeps |
 | `wasm_simd_ab.mjs` | Interleaved A/B of two wasm builds on node's V8 |
+| `jpegjs_ab.mjs` | oximg's wasm `decode`/`encode` against jpeg-js on node: interleaved speed, and the encode sweep for `jpegjs_rd.sh` |
+| `jpegjs_rd.sh` | Bytes at equal SSIMULACRA2, jpeg-js against jpegli and mozjpeg |
+
+Results for the jpeg-js pair are in
+[deploy/cloudflare-workers/README.md](../../deploy/cloudflare-workers/README.md#raw-decode-and-encode-against-jpeg-js).
+To reproduce them, build route B, install jpeg-js and fetch the
+corpus:
+
+```sh
+npm i --prefix /tmp/jj jpeg-js@0.4.4
+bench/quality/fetch_corpus.sh
+W=deploy/cloudflare-workers/wasm-worker/build/oximg.wasm J=/tmp/jj/node_modules/jpeg-js
+node bench/platforms/jpegjs_ab.mjs speed $W $J 5 bench/quality/corpus/large/*.jpg
+bench/platforms/jpegjs_rd.sh $W $J /tmp/rd bench/quality/corpus/png/*.png
+```
 
 ## Run
 

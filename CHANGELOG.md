@@ -10,6 +10,21 @@ HTTP interface without notice.
 
 ## [Unreleased]
 
+### Added
+
+- **Raw JPEG decode and encode in the wasm build** (#207). The Workers
+  wasm module exports `oximg_decode` (JPEG to RGB8) and `oximg_encode`
+  (RGB8 to JPEG with jpegli or mozjpeg), the jpeg-js shape. In node,
+  decode is 4.3–5.1× faster than jpeg-js 0.4.4, and jpegli's files are
+  16–25% smaller at equal SSIMULACRA2. The numbers and the bench are in
+  `deploy/cloudflare-workers/README.md`.
+
+### Fixed
+
+- **The wasm build links on Linux hosts.** jpegli-sys asks for
+  `stdc++` there, and wasi-sdk ships only libc++. `env.sh` now provides
+  that name.
+
 ## [0.23.0] - 2026-11-23
 
 Probe can tell a damaged upload from a whole one (#191): a probe that

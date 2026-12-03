@@ -28,6 +28,16 @@ export CMAKE_TOOLCHAIN_FILE_wasm32_unknown_unknown=$WASI_SDK_PATH/share/cmake/wa
 export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-L $_lib -L $_lib/noeh -L $_rt -l static=c++abi -l static=c -l static=clang_rt.builtins"
 export CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS="-L $_lib/noeh -l static=c++abi"
 
+# jpegli-sys's build.rs picks its C++ runtime with #[cfg(target_os)],
+# which in a build script is the host: a macOS host links `c++`, a
+# Linux host `stdc++`. wasi-sdk ships only libc++, so on Linux the link
+# fails on -lstdc++; answer that name with libc++ for both targets.
+_shim=$_here/target/stdcxx-shim
+mkdir -p "$_shim"
+ln -sf "$_lib/noeh/libc++.a" "$_shim/libstdc++.a"
+export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="$CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS -L $_shim"
+export CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS="$CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS -L $_shim"
+
 # WASM_SIMD=1: wasm simd128 for Rust and C (V8 has shipped it since
 # 9.1, so Workers runs it).
 if [ "${WASM_SIMD:-0}" = 1 ]; then
@@ -38,4 +48,4 @@ if [ "${WASM_SIMD:-0}" = 1 ]; then
   export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="$CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS -C target-feature=+simd128"
   export CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS="$CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS -C target-feature=+simd128"
 fi
-unset _here _sysroot _lib _rt _t _v
+unset _here _sysroot _lib _rt _t _v _shim

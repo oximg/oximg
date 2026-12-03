@@ -4,10 +4,13 @@
 //!
 //! JS: p = oximg_alloc(n); copy the source in; r = oximg_process(p, n,
 //! w, h, fmt, q); read the Out at r; oximg_out_free(r).
+//!
+//! `oximg_decode` and `oximg_encode` take the same path for raw RGB8:
+//! JPEG to pixels and pixels to JPEG, the jpeg-js shape.
 
-use oximg::pipeline::{self, ImageFormat, Params};
+use oximg::pipeline::{self, Encoder, ImageFormat, Params};
 
-/// Read by JS at fixed offsets: five little-endian u32 words.
+/// Read by JS at fixed offsets: seven little-endian u32 words.
 #[repr(C)]
 pub struct Out {
     /// 0 = ok, 1 = pipeline error (the message is in ptr/len).
@@ -18,6 +21,31 @@ pub struct Out {
     ptr: *mut u8,
     len: usize,
     cap: usize,
+    /// Pixel dimensions for `oximg_decode`; 0 elsewhere.
+    width: u32,
+    height: u32,
+}
+
+fn out(status: u32, format: u32, mut bytes: Vec<u8>, width: u32, height: u32) -> *mut Out {
+    let out = Box::new(Out {
+        status,
+        format,
+        ptr: bytes.as_mut_ptr(),
+        len: bytes.len(),
+        cap: bytes.capacity(),
+        width,
+        height,
+    });
+    std::mem::forget(bytes);
+    Box::into_raw(out)
+}
+
+fn fail(msg: String) -> *mut Out {
+    out(1, 0, msg.into_bytes(), 0, 0)
+}
+
+fn err(e: pipeline::Error) -> *mut Out {
+    fail(format!("{:?}: {e}", e.kind()))
 }
 
 fn format_from_code(c: u32) -> Option<ImageFormat> {
@@ -72,19 +100,73 @@ pub unsafe extern "C" fn oximg_process(
         output: format_from_code(fmt),
         ..Params::default()
     };
-    let (status, format, mut bytes) = match pipeline::process(src, &p) {
-        Ok((out, f)) => (0, code_from_format(f), out),
-        Err(e) => (1, 0, format!("{:?}: {e}", e.kind()).into_bytes()),
+    match pipeline::process(src, &p) {
+        Ok((bytes, f)) => out(0, code_from_format(f), bytes, 0, 0),
+        Err(e) => err(e),
+    }
+}
+
+/// JPEG to packed RGB8 at full size. EXIF orientation is applied, as
+/// on the server, so width/height are the displayed dimensions.
+///
+/// # Safety
+/// `src` must point to `len` initialized bytes owned by the caller.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn oximg_decode(src: *const u8, len: usize) -> *mut Out {
+    let src = unsafe { std::slice::from_raw_parts(src, len) };
+    match pipeline::decode_and_resize(src, u32::MAX, u32::MAX, 1) {
+        Ok((rgb, w, h)) => out(0, 0, rgb, w as u32, h as u32),
+        Err(e) => err(e),
+    }
+}
+
+const JPEG_MAX_DIMENSION: u32 = 65500;
+
+/// Packed RGB8 to JPEG. `encoder`: 0 jpegli (the default), 1 mozjpeg
+/// fast, 2 mozjpeg small; see `pipeline::Encoder`.
+///
+/// # Safety
+/// `rgb` must point to `len` initialized bytes owned by the caller.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn oximg_encode(
+    rgb: *const u8,
+    len: usize,
+    w: u32,
+    h: u32,
+    quality: f32,
+    encoder: u32,
+) -> *mut Out {
+    let rgb = unsafe { std::slice::from_raw_parts(rgb, len) };
+    // encode() indexes rows by w*h*3; a short buffer must be an error,
+    // not an out-of-bounds trap.
+    let want = (w as usize)
+        .checked_mul(h as usize)
+        .and_then(|n| n.checked_mul(3));
+    if w == 0 || h == 0 || want != Some(len) {
+        return fail(format!("rgb is {len} bytes, want {w}x{h}x3"));
+    }
+    // libjpeg's JPEG_MAX_DIMENSION, which jpegli and mozjpeg both
+    // enforce through error_exit: that unwinds, and under panic=abort
+    // it traps the instance instead of returning an error.
+    if w > JPEG_MAX_DIMENSION || h > JPEG_MAX_DIMENSION {
+        return fail(format!(
+            "{w}x{h} exceeds JPEG's {JPEG_MAX_DIMENSION} px per axis"
+        ));
+    }
+    let p = Params {
+        quality: if quality > 0.0 { quality } else { 80.0 },
+        encoder: match encoder {
+            1 => Encoder::MozFast,
+            2 => Encoder::MozSmall,
+            _ => Encoder::Jpegli,
+        },
+        output: Some(ImageFormat::Jpeg),
+        ..Params::default()
     };
-    let out = Box::new(Out {
-        status,
-        format,
-        ptr: bytes.as_mut_ptr(),
-        len: bytes.len(),
-        cap: bytes.capacity(),
-    });
-    std::mem::forget(bytes);
-    Box::into_raw(out)
+    match pipeline::encode(rgb, w as usize, h as usize, &p) {
+        Ok(bytes) => out(0, 1, bytes, 0, 0),
+        Err(e) => err(e),
+    }
 }
 
 /// # Safety
