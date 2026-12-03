@@ -10,10 +10,58 @@ const NAMES = { 1: "jpeg", 2: "png", 3: "webp", 4: "avif", 5: "gif" };
 // The decoder's own ceiling: OXIMG_MAX_SRC_PIXELS defaults to 64 000 000
 // (src/config.rs), and the WASI shim passes no environment to raise it.
 const MAX_SOURCE_MP = 64;
-// Linear-memory high-water mark of a full-size decode, per pixel,
-// measured on 0.4-10.7 MP photos (6.2-6.7 for RGB, 10.2-10.7 for RGBA):
-// the estimate behind maxMemoryUsageInMB.
-const DECODE_BYTES_PER_PX = { 3: 7, 4: 11 };
+
+// Upper bound on a full-size decode's linear-memory high-water mark, in
+// bytes per pixel, from the JPEG's frame header. The measured high-water
+// marks for 12 MP sources (RGB / RGBA output), against what this
+// function estimates:
+//   baseline 4:2:0 or 4:4:4  6.2-6.3 / 10.2-10.3   estimate  7 / 11
+//   progressive 4:2:0        6.2 / 10.2             estimate 10 / 14
+//   progressive 4:4:4        9.3 / 13.3             estimate 13 / 17
+//   CMYK baseline            7.7 / 11.7             estimate  8 / 12
+//   CMYK progressive        12.7 / 12.7             estimate 16 / 20
+// That is a frame of 4-channel or 3-channel samples, plus RGBA output,
+// plus the 16-bit coefficients a progressive scan keeps for each
+// component at its sampled resolution.
+function decodeBytesPerPx(layout, channels) {
+  let n = (layout.components === 4 ? 8 : 7) + (channels === 4 ? 4 : 0);
+  if (layout.progressive) n += 2 * layout.samplesPerPx;
+  return n;
+}
+
+// The JPEG frame header (SOFn): component count, sampling, progressive.
+// Without one, assume the costliest layout probe can still read.
+function jpegLayout(b) {
+  for (let i = 2; i + 4 <= b.length; ) {
+    if (b[i] !== 0xff) return null;
+    const m = b[i + 1];
+    if (m === 0xff) {
+      i++;
+      continue;
+    }
+    const len = (b[i + 2] << 8) | b[i + 3];
+    const sof = m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc;
+    if (sof && i + 10 <= b.length) {
+      const nf = b[i + 9];
+      const comps = [];
+      for (let c = 0; c < nf && i + 13 + 3 * c <= b.length; c++) {
+        const hv = b[i + 11 + 3 * c];
+        comps.push([hv >> 4, hv & 15]);
+      }
+      const hmax = Math.max(...comps.map((c) => c[0]), 1);
+      const vmax = Math.max(...comps.map((c) => c[1]), 1);
+      return {
+        components: nf,
+        progressive: (m & 3) === 2, // SOF2, SOF6, SOF10, SOF14
+        samplesPerPx: comps.reduce((s, [h, v]) => s + (h * v) / (hmax * vmax), 0),
+      };
+    }
+    if (m === 0xda) return null; // a scan before any frame header
+    i += 2 + len;
+  }
+  return null;
+}
+const WORST_LAYOUT = { components: 4, progressive: true, samplesPerPx: 4 };
 
 // jpeg-js's quality rules: unset or 0 means 50, then clamp to 1..100.
 function jpegjsQuality(q) {
@@ -139,7 +187,8 @@ export function decode(jpegData, opts = {}) {
   if (mp > MAX_SOURCE_MP) {
     throw new OximgError(`source is ${mp.toFixed(2)}MP; @oximg/oximg decodes at most ${MAX_SOURCE_MP}MP`);
   }
-  const mb = (head.width * head.height * DECODE_BYTES_PER_PX[channels]) / 2 ** 20;
+  const perPx = decodeBytesPerPx(jpegLayout(src) ?? WORST_LAYOUT, channels);
+  const mb = (head.width * head.height * perPx) / 2 ** 20;
   if (mb > maxMemoryUsageInMB) {
     throw new OximgError(`maxMemoryUsageInMB limit exceeded by at least ${Math.ceil(mb - maxMemoryUsageInMB)}MB`);
   }

@@ -112,6 +112,13 @@ export async function runChecks(api, load) {
   throws(() => api.decode(png), /not a JPEG/, "decode(png)");
   throws(() => api.decode(jpeg, { maxResolutionInMP: 0.01 }), /maxResolutionInMP/, "maxResolutionInMP");
   throws(() => api.decode(jpeg, { maxMemoryUsageInMB: 0.01 }), /maxMemoryUsageInMB/, "maxMemoryUsageInMB");
+  // The estimate follows the frame header. cmyk_prog.jpg (64x48,
+  // progressive CMYK) is 20 B/px as RGBA, 0.059 MB; the flat 11 B/px a
+  // baseline photo needs would have let it through at 0.045.
+  const cmykProg = await load("cmyk_prog.jpg");
+  throws(() => api.decode(cmykProg, { maxMemoryUsageInMB: 0.045 }), /maxMemoryUsageInMB/, "progressive CMYK estimate");
+  check(api.decode(cmykProg, { maxMemoryUsageInMB: 0.06 }).width === 64, "progressive CMYK under its estimate");
+  check(api.decode(jpeg, { maxMemoryUsageInMB: 0.33 }).width === 200, "baseline photo under its 11 B/px estimate");
   // The decoder's 64 MP ceiling holds whatever maxResolutionInMP says:
   // photo.jpg with its frame header claiming 8192x8192.
   const huge = jpeg.slice();

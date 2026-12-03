@@ -112,9 +112,15 @@ await init(wasm);
   not match the buffer, or an axis over JPEG's 65,500 px. If the input
   traps the module, the instance is dropped and the next call starts a
   fresh one, so one bad file does not break the page.
-- `decode` rejects a source over `maxResolutionInMP` (default 100) or
-  over `maxMemoryUsageInMB` (default 512) before it decodes it. The
-  memory estimate is about 11 bytes per pixel for RGBA and 7 for RGB.
+- Before decoding, `decode` rejects a source that is over
+  `maxResolutionInMP` (default 100), over the decoder's 64 MP ceiling,
+  or over `maxMemoryUsageInMB` (default 512).
+- The memory estimate comes from the JPEG's frame header. It is an
+  upper bound on the measured peak:
+  - baseline: 7 bytes per pixel for RGB, 11 for RGBA;
+  - CMYK: 1 more;
+  - progressive: 2 more per component sample, for example 13 / 17 for
+    progressive 4:4:4.
 - Linear memory grows to the largest image processed and never shrinks.
   `memoryUsage()` reports it, and `dispose()` gives it back. The next
   call creates a new instance.

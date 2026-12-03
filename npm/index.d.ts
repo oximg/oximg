@@ -15,7 +15,7 @@ export interface DecodeOptions {
   useTArray?: boolean;
   /** Refuse larger sources before decoding. Default 100; the decoder's own ceiling is 64. */
   maxResolutionInMP?: number;
-  /** Refuse sources whose decode is estimated to need more. Default 512. */
+  /** Refuse sources whose decode is estimated (from the frame header) to need more. Default 512. */
   maxMemoryUsageInMB?: number;
 }
 export interface RawImage<T = Uint8Array> {
