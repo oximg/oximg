@@ -1,0 +1,38 @@
+name: wasm toolchain
+description: >
+  What npm/build.sh needs to build oximg to wasm32-wasip1: cmake, Rust with
+  the wasip1 target, wasi-sdk (WASI_SDK_PATH) and binaryen's wasm-opt.
+  wasi-sdk 34 and binaryen 133 built the package and passed its tests
+  together on amd64, 2026-12-03.
+inputs:
+  wasi-sdk:
+    default: "34.0"
+  binaryen:
+    default: "133"
+runs:
+  using: composite
+  steps:
+    - name: Install cmake
+      shell: bash
+      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: wasm32-wasip1
+    - uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: deploy/cloudflare-workers/wasm-worker
+    - name: Install wasi-sdk and binaryen
+      shell: bash
+      env:
+        WASI: ${{ inputs.wasi-sdk }}
+        BINARYEN: ${{ inputs.binaryen }}
+      run: |
+        case "$RUNNER_ARCH" in
+          X64) wasi=x86_64-linux; bin=x86_64-linux ;;
+          ARM64) wasi=arm64-linux; bin=aarch64-linux ;;
+          *) echo "::error::no wasi-sdk build for $RUNNER_ARCH"; exit 1 ;;
+        esac
+        curl -fsSL "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI%.*}/wasi-sdk-$WASI-$wasi.tar.gz" | tar -xz -C "$RUNNER_TEMP"
+        echo "WASI_SDK_PATH=$RUNNER_TEMP/wasi-sdk-$WASI-$wasi" >> "$GITHUB_ENV"
+        curl -fsSL "https://github.com/WebAssembly/binaryen/releases/download/version_$BINARYEN/binaryen-version_$BINARYEN-$bin.tar.gz" | tar -xz -C "$RUNNER_TEMP"
+        echo "$RUNNER_TEMP/binaryen-version_$BINARYEN/bin" >> "$GITHUB_PATH"
