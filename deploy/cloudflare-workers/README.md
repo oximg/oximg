@@ -39,6 +39,61 @@ sources, 3–6× native; the method is in docs/deploy-targets.md. A
 (`bench/platforms/wasm_simd_ab.mjs`). That is noise: no hot loop has a
 wasm SIMD path.
 
+### Raw decode and encode, against jpeg-js
+
+Route B also exports `oximg_decode` (JPEG to packed RGB8, EXIF
+orientation applied) and `oximg_encode` (RGB8 to JPEG with jpegli,
+mozjpeg fast or mozjpeg small). `src/oximg.js` wraps them as
+`decode()` and `encode()`. That is the API of
+[jpeg-js](https://www.npmjs.com/package/jpeg-js), the pure-JS codec,
+whose last release is 0.4.4 (2022-10-31).
+
+Against native `decode_and_resize` / `encode` on x86-64, at full size
+(verified 2026-12-03 on the fixtures plus Kodak, 2000 px and 4000 px
+photos):
+
+- Decode output is byte-identical, except `cmyk_icc.jpg` (the moxcms
+  rounding above).
+- mozjpeg fast and small output is byte-identical.
+- jpegli output is byte-identical up to 400 px. On larger images it
+  differs in 0.004–0.01% of samples, by at most 3/255. The size
+  changes by at most 13 bytes, and the ssimulacra2 score by under
+  0.005. This is likely highway's SIMD dispatch (AVX2/AVX-512 native,
+  scalar in wasm).
+- Decode is also pixel-identical to libjpeg-turbo (ImageMagick). jpeg-js
+  is not: its mean difference is 0.5–0.8/255, and its max is 43/255.
+
+Speed in node 26, measured with `bench/platforms/jpegjs_ab.mjs`
+(interleaved, summed per-image medians), in MP/s. The decode columns
+compare jpeg-js and oximg. The encode columns are at q80 and include
+oximg's three encoders. The M2 Max ran with other load (load average
+25–30), so its absolute numbers are low, but the ratios stand:
+
+| CPU | set | dec jpeg-js | dec oximg | enc jpeg-js | jpegli | moz fast | moz small |
+|---|---|---|---|---|---|---|---|
+| Zen 5 desktop (amd64) | Kodak 768×512 | 18.8 | 91.3 | 22.5 | 23.3 | 72.2 | 9.4 |
+| | 2000×1334 | 29.5 | 140.8 | 29.5 | 24.4 | 78.5 | 10.4 |
+| | 4000×2667 | 23.8 | 108.9 | 36.4 | 27.0 | 92.6 | 12.0 |
+| Apple M2 Max (arm64) | Kodak 768×512 | 9.5 | 52.0 | 10.3 | 18.8 | 44.5 | 5.2 |
+| | 2000×1334 | 16.6 | 82.3 | 15.6 | 24.6 | 54.2 | 6.6 |
+| | 4000×2667 | 17.1 | 72.8 | 16.5 | 22.5 | 54.7 | 7.2 |
+
+Bytes at equal ssimulacra2, compared with jpeg-js, from
+`bench/platforms/jpegjs_rd.sh`. The encoders are scored on their wasm
+output, so the host does not matter:
+
+| set @ score | jpegli | moz fast | moz small |
+|---|---|---|---|
+| Kodak @70 | −18.4% | −6.3% | −17.9% |
+| Kodak @80 | −15.9% | −2.3% | −12.1% |
+| 2000 px @70 | −25.3% | −10.1% | −24.2% |
+| 2000 px @80 | −23.6% | −4.6% | −18.3% |
+
+Decode is 4.3–5.5× faster than jpeg-js. jpegli matches jpeg-js's
+encode speed on amd64 and is 1.4–1.8× faster on arm64. At the same
+quality, its files are 16–25% smaller. Linear memory reached 208 MB
+after the 4000 px set, which is over the Workers isolate's 128 MB.
+
 ## What it took
 
 1. **A C sysroot.** `wasm32-unknown-unknown` has no libc, so mozjpeg
