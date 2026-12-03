@@ -13,6 +13,12 @@ set -euo pipefail
 wasm=$1 jpegjs=$2 out=$3
 shift 3
 here=$(cd "$(dirname "$0")" && pwd)
+# The sweep and the scoring glob every file under OUT_DIR, so a reused
+# one would mix an earlier run's images into this run's table.
+if [ -e "$out" ] && [ -n "$(ls -A "$out")" ]; then
+  echo "jpegjs_rd.sh: $out is not empty; give each run its own OUT_DIR" >&2
+  exit 2
+fi
 mkdir -p "$out/ref" "$out/enc"
 for f in "$@"; do
   n=$(basename "${f%.*}")
