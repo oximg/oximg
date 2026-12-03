@@ -55,6 +55,11 @@ wasm SIMD path.
 5. **In oximg:** `std::time::Instant::now()` panics on unknown-unknown;
    `src/clock.rs` gives the stage timers a zero-duration stand-in
    there.
+6. **A Linux host.** jpegli-sys's build script chooses its C++ runtime
+   by the host OS. It links `c++` on macOS and `stdc++` on Linux, and
+   wasi-sdk has no libstdc++. `env.sh` puts a `libstdc++.a` symlink to
+   wasi-sdk's libc++ on the link path. Route B was verified this way
+   on 2026-12-03, with wasi-sdk 34 on x86-64 Linux.
 
 ## Gaps
 

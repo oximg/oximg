@@ -10,6 +10,12 @@ HTTP interface without notice.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The wasm build links on Linux hosts.** jpegli-sys asks for
+  `stdc++` there, and wasi-sdk ships only libc++. `env.sh` now provides
+  that name.
+
 ## [0.23.0] - 2026-11-23
 
 Probe can tell a damaged upload from a whole one (#191): a probe that
