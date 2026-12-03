@@ -41,12 +41,19 @@ wasm SIMD path.
 
 ### Raw decode and encode, against jpeg-js
 
-Route B also exports `oximg_decode` (JPEG to packed RGB8, EXIF
-orientation applied) and `oximg_encode` (RGB8 to JPEG with jpegli,
-mozjpeg fast or mozjpeg small). `src/oximg.js` wraps them as
-`decode()` and `encode()`. That is the API of
-[jpeg-js](https://www.npmjs.com/package/jpeg-js), the pure-JS codec,
-whose last release is 0.4.4 (2022-10-31).
+Route B also exports these, which `src/oximg.js` wraps as `decode()`,
+`encode()` and `probe()`:
+
+- `oximg_decode`: JPEG to packed RGB8 or RGBA8, with EXIF
+  orientation applied.
+- `oximg_encode`: RGB8 or RGBA8 to JPEG, with jpegli, mozjpeg fast
+  or mozjpeg small.
+- `oximg_probe`: format and size from the header alone.
+
+That is the API of [jpeg-js](https://www.npmjs.com/package/jpeg-js),
+the pure-JS codec, whose last release is 0.4.4 (2022-10-31). The npm
+package [`@oximg/oximg`](../../npm/README.md) ships this module with
+a jpeg-js-compatible API.
 
 Against native `decode_and_resize` / `encode` on x86-64, at full size
 (verified 2026-12-03 on the fixtures plus Kodak, 2000 px and 4000 px
