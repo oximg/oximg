@@ -42,12 +42,14 @@ function toRGBA(rgb) {
 const median = (xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
 
 // Medians of `rounds` timed runs per candidate, after one warm-up each.
+// Round r starts at candidate r mod n, so over n rounds every candidate
+// runs in every position. (Reversing odd rounds on top of that undoes
+// the rotation for n = 2: jpeg-js would always run first.)
 function interleave(fns, rounds) {
   for (const f of fns) f();
   const t = fns.map(() => []);
   for (let r = 0; r < rounds; r++) {
     const order = fns.map((_, i) => (i + r) % fns.length);
-    if (r & 1) order.reverse();
     for (const i of order) {
       const t0 = performance.now();
       fns[i]();

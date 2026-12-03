@@ -67,16 +67,16 @@ Speed in node 26, measured with `bench/platforms/jpegjs_ab.mjs`
 (interleaved, summed per-image medians), in MP/s. The decode columns
 compare jpeg-js and oximg. The encode columns are at q80 and include
 oximg's three encoders. The M2 Max ran with other load (load average
-25–30), so its absolute numbers are low, but the ratios stand:
+17–23), so its absolute numbers are low, but the ratios stand:
 
 | CPU | set | dec jpeg-js | dec oximg | enc jpeg-js | jpegli | moz fast | moz small |
 |---|---|---|---|---|---|---|---|
-| Zen 5 desktop (amd64) | Kodak 768×512 | 18.8 | 91.3 | 22.5 | 23.3 | 72.2 | 9.4 |
-| | 2000×1334 | 29.5 | 140.8 | 29.5 | 24.4 | 78.5 | 10.4 |
-| | 4000×2667 | 23.8 | 108.9 | 36.4 | 27.0 | 92.6 | 12.0 |
-| Apple M2 Max (arm64) | Kodak 768×512 | 9.5 | 52.0 | 10.3 | 18.8 | 44.5 | 5.2 |
-| | 2000×1334 | 16.6 | 82.3 | 15.6 | 24.6 | 54.2 | 6.6 |
-| | 4000×2667 | 17.1 | 72.8 | 16.5 | 22.5 | 54.7 | 7.2 |
+| Zen 5 desktop (amd64) | Kodak 768×512 | 19.0 | 92.1 | 22.9 | 23.5 | 72.6 | 9.4 |
+| | 2000×1334 | 28.9 | 138.6 | 29.9 | 24.7 | 79.5 | 10.6 |
+| | 4000×2667 | 23.7 | 108.7 | 36.8 | 27.1 | 92.7 | 12.4 |
+| Apple M2 Max (arm64) | Kodak 768×512 | 14.9 | 76.7 | 16.4 | 29.6 | 63.1 | 7.5 |
+| | 2000×1334 | 24.3 | 114.8 | 21.4 | 32.0 | 69.2 | 8.7 |
+| | 4000×2667 | 21.9 | 94.8 | 23.6 | 32.1 | 73.0 | 9.4 |
 
 Bytes at equal ssimulacra2, compared with jpeg-js, from
 `bench/platforms/jpegjs_rd.sh`. The encoders are scored on their wasm
@@ -89,8 +89,9 @@ output, so the host does not matter:
 | 2000 px @70 | −25.3% | −10.1% | −24.2% |
 | 2000 px @80 | −23.6% | −4.6% | −18.3% |
 
-Decode is 4.3–5.5× faster than jpeg-js. jpegli matches jpeg-js's
-encode speed on amd64 and is 1.4–1.8× faster on arm64. At the same
+Decode is 4.3–5.1× faster than jpeg-js. jpegli encodes at 0.74–1.03×
+jpeg-js's speed on amd64, slower as the image grows, and 1.4–1.8×
+faster on arm64. At the same
 quality, its files are 16–25% smaller. Linear memory reached 208 MB
 after the 4000 px set, which is over the Workers isolate's 128 MB.
 
