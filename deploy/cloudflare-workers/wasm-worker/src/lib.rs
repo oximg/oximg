@@ -120,6 +120,8 @@ pub unsafe extern "C" fn oximg_decode(src: *const u8, len: usize) -> *mut Out {
     }
 }
 
+const JPEG_MAX_DIMENSION: u32 = 65500;
+
 /// Packed RGB8 to JPEG. `encoder`: 0 jpegli (the default), 1 mozjpeg
 /// fast, 2 mozjpeg small; see `pipeline::Encoder`.
 ///
@@ -142,6 +144,14 @@ pub unsafe extern "C" fn oximg_encode(
         .and_then(|n| n.checked_mul(3));
     if w == 0 || h == 0 || want != Some(len) {
         return fail(format!("rgb is {len} bytes, want {w}x{h}x3"));
+    }
+    // libjpeg's JPEG_MAX_DIMENSION, which jpegli and mozjpeg both
+    // enforce through error_exit: that unwinds, and under panic=abort
+    // it traps the instance instead of returning an error.
+    if w > JPEG_MAX_DIMENSION || h > JPEG_MAX_DIMENSION {
+        return fail(format!(
+            "{w}x{h} exceeds JPEG's {JPEG_MAX_DIMENSION} px per axis"
+        ));
     }
     let p = Params {
         quality: if quality > 0.0 { quality } else { 80.0 },
