@@ -83,6 +83,11 @@ export async function runChecks(api, load) {
     check(back.width === 200 && back.height === 150, `${encoder}: round trip is ${back.width}x${back.height}`);
   }
   digests["encode:default-quality"] = await sha256(api.encode(photo).data);
+  // jpeg-js's quality rules: 0 is 50, the rest clamps to 1..100.
+  const q = async (v) => sha256(api.encode(photo, v).data);
+  check((await q(0)) === digests["encode:default-quality"], "quality 0 is not 50");
+  check((await q(-5)) === (await q(1)), "quality -5 is not clamped to 1");
+  check((await q(150)) === (await q(100)), "quality 150 is not clamped to 100");
 
   for (const [name, opts, want] of [
     ["photo.jpg", { width: 100, height: 100, format: "webp" }, ["webp", 100, 75]],

@@ -12,6 +12,13 @@ const NAMES = { 1: "jpeg", 2: "png", 3: "webp", 4: "avif", 5: "gif" };
 // the estimate behind maxMemoryUsageInMB.
 const DECODE_BYTES_PER_PX = { 3: 7, 4: 11 };
 
+// jpeg-js's quality rules: unset or 0 means 50, then clamp to 1..100.
+function jpegjsQuality(q) {
+  const n = Number(q);
+  if (!n) return 50;
+  return Math.min(100, Math.max(1, n));
+}
+
 let compiled = null; // WebAssembly.Module, kept across instance resets
 let current = null; // Oximg
 
@@ -137,6 +144,8 @@ export function decode(jpegData, opts = {}) {
  * as in jpeg-js. `encoder` is "jpegli" (smallest files at a given
  * quality), "mozfast" (fastest) or "mozsmall". The quality scale is the
  * encoder's own, so q50 here is not jpeg-js's q50 in bytes or looks.
+ * Out-of-range values follow jpeg-js: 0 or unset is 50, and the rest
+ * clamps to 1..100.
  */
 export function encode(imgData, quality = 50, { encoder = "jpegli" } = {}) {
   const { data, width, height } = imgData;
@@ -145,7 +154,7 @@ export function encode(imgData, quality = 50, { encoder = "jpegli" } = {}) {
   if (!channels) throw new OximgError(`imgData.data is ${px.length} bytes, want ${width}x${height}x4 (or x3)`);
   const enc = ENCODERS[encoder];
   if (enc === undefined) throw new OximgError(`unknown encoder ${encoder}; use ${Object.keys(ENCODERS).join(", ")}`);
-  const r = run((ox) => ox.encode(px, width, height, quality, enc, channels));
+  const r = run((ox) => ox.encode(px, width, height, jpegjsQuality(quality), enc, channels));
   return { data: asBuffer(r.bytes), width, height };
 }
 

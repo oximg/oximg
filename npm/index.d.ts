@@ -26,7 +26,7 @@ export interface RawImage<T = Uint8Array> {
 /** A JPEG to pixels; EXIF orientation applied. `data` is a Buffer under Node unless `useTArray`. */
 export function decode(jpegData: Bytes, opts?: DecodeOptions): RawImage<Uint8Array>;
 
-/** RGBA or RGB pixels to a JPEG (alpha dropped). Default quality 50, as in jpeg-js. */
+/** RGBA or RGB pixels to a JPEG (alpha dropped). Quality as in jpeg-js: 0 or unset is 50, clamped to 1..100. */
 export function encode(
   imgData: { data: Bytes; width: number; height: number },
   quality?: number,
