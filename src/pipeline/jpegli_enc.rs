@@ -182,6 +182,17 @@ impl JpegliEncoder {
             enc.cinfo.image_width = w as ffi::JDIMENSION;
             enc.cinfo.image_height = h as ffi::JDIMENSION;
             ffi::jpegli_set_quality(&mut enc.cinfo, quality as c_int, 0);
+            // 4:4:4, stated rather than inherited: jpegli_set_defaults
+            // picks 4:2:0 from libjxl f602da1 (2024-04-19) on, which
+            // would change every output's size and quality on a bump.
+            let comps = std::slice::from_raw_parts_mut(
+                enc.cinfo.comp_info,
+                enc.cinfo.num_components as usize,
+            );
+            for c in comps {
+                c.h_samp_factor = 1;
+                c.v_samp_factor = 1;
+            }
             match mode {
                 JpegMode::Progressive => {
                     debug_assert_eq!(enc.cinfo.num_components, 3);
@@ -445,6 +456,29 @@ mod tests {
                 enc.write_scanlines(row).unwrap();
             }
             assert!(enc.finish() == whole, "{mode:?}");
+        }
+    }
+
+    /// Every mode writes 4:4:4 (all sampling factors 1x1), whatever the
+    /// library's set_defaults would pick.
+    #[test]
+    fn every_mode_is_444() {
+        let (px, w, h) = frame();
+        for mode in [
+            JpegMode::Progressive,
+            JpegMode::Sequential,
+            JpegMode::Streaming,
+        ] {
+            let jpeg = encode(&px, w, h, mode);
+            let segs = segments(&jpeg);
+            let (_, sof) = segs
+                .iter()
+                .find(|(m, _)| matches!(m, 0xC0..=0xC2))
+                .expect("no SOF");
+            let n = usize::from(sof[5]);
+            assert_eq!(n, 3, "{mode:?}");
+            let sampling: Vec<u8> = (0..n).map(|k| sof[7 + 3 * k]).collect();
+            assert_eq!(sampling, [0x11; 3], "{mode:?}");
         }
     }
 
