@@ -54,7 +54,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Fetch the jpegli sources (crates/jpegli-sys)
-        run: scripts/jpegli-src.sh
+        run: ../scripts/jpegli-src.sh
       - uses: ./.github/actions/wasm-toolchain
       - uses: actions/setup-node@v4
         with:
