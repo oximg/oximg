@@ -10,7 +10,7 @@ measured; for whether to use Workers at all, see
 | Shape | workers-rs `#[event(fetch)]`, worker-build + wasm-bindgen | JS Worker + our `.wasm` with a C ABI |
 | Target | `wasm32-unknown-unknown` | `wasm32-wasip1` (reactor) |
 | C/C++ libc | wasi-libc linked by hand; `src/wasi_stubs.rs` defines the WASI calls | wasi-libc natively; `src/oximg.js` shims WASI in JS |
-| Crate patches | mozjpeg, jpegli-sys (`patches/`) | none |
+| Crate patches | mozjpeg (`patches/`) | none |
 | wasm, gzip -9 | 1.09 MB | 0.91 MB |
 | Corrupt JPEG | trap → 500; workers-rs reinitializes | trap → JS drops the instance → 422 |
 | Deployed | local `wrangler dev` only | yes, with `cf deploy` |
@@ -109,20 +109,20 @@ after the 4000 px set, which is over the Workers isolate's 128 MB.
    both targets.
 2. **`<setjmp.h>` in jpegli's `error.cc`.** It is included but never
    called, and wasi-libc refuses the header unless wasm exception
-   handling is on. `shim-include/setjmp.h` is empty.
+   handling is on. On wasm, `crates/jpegli-sys` puts an empty
+   `shim-include/setjmp.h` ahead of it.
 3. **libc++, libc++abi and compiler-rt link flags** (`env.sh`).
 4. **Route A only:** the `libc` crate has no `free`, `fdopen` or `FILE`
-   on unknown-unknown. mozjpeg imports the first two unused, and
-   jpegli-sys aliases `FILE`. `vendor.sh` copies both crates out of the
-   registry and applies `patches/`.
+   on unknown-unknown. mozjpeg imports the first two unused:
+   `vendor.sh` copies it out of the registry and applies `patches/`.
+   `crates/jpegli-sys` declares `FILE` opaque there itself.
 5. **In oximg:** `std::time::Instant::now()` panics on unknown-unknown;
    `src/clock.rs` gives the stage timers a zero-duration stand-in
    there.
-6. **A Linux host.** jpegli-sys's build script chooses its C++ runtime
-   by the host OS. It links `c++` on macOS and `stdc++` on Linux, and
-   wasi-sdk has no libstdc++. `env.sh` puts a `libstdc++.a` symlink to
-   wasi-sdk's libc++ on the link path. Route B was verified this way
-   on 2026-12-03, with wasi-sdk 34 on x86-64 Linux.
+6. **A Linux host.** `crates/jpegli-sys` picks its C++ runtime by the
+   target, so a wasm build links wasi-sdk's libc++ from any host.
+   Route B was verified on 2026-12-03 with wasi-sdk 34 on x86-64
+   Linux, and route A built there the same day.
 
 ## Gaps
 

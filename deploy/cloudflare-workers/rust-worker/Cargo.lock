@@ -479,15 +479,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "jpegli-sys"
-version = "0.1.0+0.10.2"
-dependencies = [
- "cmake",
- "libc",
- "pkg-config",
-]
-
-[[package]]
 name = "js-sys"
 version = "0.3.106"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -660,17 +651,17 @@ dependencies = [
 
 [[package]]
 name = "oximg"
-version = "0.14.0"
+version = "0.23.0"
 dependencies = [
  "anyhow",
  "cc",
  "fast_image_resize",
  "gif",
- "jpegli-sys",
  "libwebp-sys",
  "moxcms",
  "mozjpeg",
  "mozjpeg-sys",
+ "oximg-jpegli-sys",
  "pic-scale",
  "png",
  "quantette",
@@ -683,6 +674,14 @@ dependencies = [
  "console_error_panic_hook",
  "oximg",
  "worker",
+]
+
+[[package]]
+name = "oximg-jpegli-sys"
+version = "0.1.0+libjxl.3d6e26b"
+dependencies = [
+ "cmake",
+ "libc",
 ]
 
 [[package]]
