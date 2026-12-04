@@ -15,7 +15,9 @@ A stable Rust toolchain and a C/C++ toolchain, plus two tools the
 
 So `cargo build --release` fails without them even with AVIF off.
 Debian/Ubuntu: `sudo apt-get install cmake nasm`. macOS:
-`brew install cmake nasm`.
+`brew install cmake nasm`. Alpine (musl) also needs the kernel
+headers, for Highway's perf counters:
+`apk add build-base cmake nasm linux-headers`.
 
 jpegli's sources are the google/jpegli git submodule under
 `crates/jpegli-sys/`. After cloning, run `scripts/jpegli-src.sh`: it
