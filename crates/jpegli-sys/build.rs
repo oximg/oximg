@@ -66,6 +66,11 @@ fn main() {
     println!("cargo:rustc-link-lib=static=jpegli-static");
     println!("cargo:rustc-link-lib=static=hwy");
 
+    // Any rerun-if line turns off cargo's default whole-package tracking,
+    // so name the native sources too: a submodule bump must rerun cmake.
+    println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=libjxl");
+    println!("cargo:rerun-if-changed=shim-include");
     // cc's convention: CXXSTDLIB names the runtime, empty means none.
     println!("cargo:rerun-if-env-changed=CXXSTDLIB");
     let cxx = match env::var("CXXSTDLIB") {
