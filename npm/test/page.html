@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>@oximg/oximg browser checks</title>
+<script type="module">
+  // The page itself is the main-thread run; worker.js is the Worker run.
+  import * as api from "../index.js";
+  import { runChecks } from "./checks.js";
+  const load = async (name) => new Uint8Array(await (await fetch(`/fixtures/${name}`)).arrayBuffer());
+  const settle = (p) => p.then((r) => r, (e) => ({ failures: [`threw: ${e?.stack ?? e}`] }));
+  const main = await settle(api.init().then(() => runChecks(api, load)));
+  const worker = await settle(
+    new Promise((resolve, reject) => {
+      const w = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
+      w.onmessage = (e) => resolve(e.data);
+      w.onerror = (e) => reject(new Error(e.message));
+    }),
+  );
+  window.__result = { userAgent: navigator.userAgent, main, worker };
+</script>

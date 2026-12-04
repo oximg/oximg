@@ -58,10 +58,26 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v5
+      # The package ships the wasm module, built here from the tagged
+      # commit; npm/ in git holds only its JS.
+      - uses: ./.github/actions/wasm-toolchain
       - uses: actions/setup-node@v4
         with:
           node-version: 24 # bundles npm >= 11.5.1, required for OIDC publishes
           registry-url: https://registry.npmjs.org
+      - name: Tag matches npm/package.json version
+        if: github.ref_type == 'tag'
+        working-directory: npm
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          pkg=$(node -p 'require("./package.json").version')
+          test "$tag" = "$pkg" || { echo "::error::tag $tag != npm/package.json $pkg"; exit 1; }
+      - name: Build and test the package
+        working-directory: npm
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+          npm test
       - name: Publish @oximg/oximg
         working-directory: npm
         run: npm publish --access public

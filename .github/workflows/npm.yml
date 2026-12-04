@@ -1,0 +1,83 @@
+name: npm
+
+# The @oximg/oximg package (npm/): oximg's pipeline built to wasm and
+# checked in Node, Deno, Bun, and Chromium, Firefox and WebKit on the main
+# thread and in a Worker, with every engine's output byte-identical to
+# Node's. Runs only when something the module is built from changes.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "npm/**"
+      - "deploy/cloudflare-workers/**"
+      - "src/**"
+      - "build.rs"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "tests/fixtures/**"
+      - "THIRD-PARTY-LICENSES.md"
+      - ".github/workflows/npm.yml"
+      - ".github/actions/wasm-toolchain/**"
+  pull_request:
+    paths:
+      - "npm/**"
+      - "deploy/cloudflare-workers/**"
+      - "src/**"
+      - "build.rs"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "tests/fixtures/**"
+      - "THIRD-PARTY-LICENSES.md"
+      - ".github/workflows/npm.yml"
+      - ".github/actions/wasm-toolchain/**"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: npm
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/wasm-toolchain
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Build the package
+        run: npm run build
+      - name: Test (Node 24)
+        run: npm test
+      # The engines floor in package.json.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Test (Node 20)
+        run: npm test
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Deno smoke
+        run: deno run --allow-read test/runtime-smoke.mjs
+      - uses: oven-sh/setup-bun@v2
+      - name: Bun smoke
+        run: bun test/runtime-smoke.mjs
+      - name: Install browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+      - name: Browsers, main thread and Worker, byte-identical to Node
+        run: npm run test:browser
+      - name: Packed files
+        run: npm pack --dry-run

@@ -43,18 +43,31 @@ function wasiImports(memory) {
 }
 
 export const FORMATS = { jpg: 1, jpeg: 1, png: 2, webp: 3 };
-export const TYPES = { 1: "image/jpeg", 2: "image/png", 3: "image/webp" };
+export const TYPES = { 1: "image/jpeg", 2: "image/png", 3: "image/webp", 4: "image/avif", 5: "image/gif" };
 export const ENCODERS = { jpegli: 0, mozfast: 1, mozsmall: 2 };
 
+const imports = (memory) => ({ wasi_snapshot_preview1: wasiImports(memory) });
+
 export class Oximg {
-  /** @param {WebAssembly.Module} module */
-  constructor(module) {
-    let inst;
-    inst = new WebAssembly.Instance(module, {
-      wasi_snapshot_preview1: wasiImports(() => inst.exports.memory),
-    });
+  /**
+   * Synchronous: `new WebAssembly.Instance`. Browsers may refuse that
+   * on the main thread for a module this size; use `Oximg.create`.
+   * @param {WebAssembly.Module | WebAssembly.Instance} moduleOrInstance
+   */
+  constructor(moduleOrInstance) {
+    let inst = moduleOrInstance;
+    if (!(inst instanceof WebAssembly.Instance)) {
+      inst = new WebAssembly.Instance(moduleOrInstance, imports(() => inst.exports.memory));
+    }
     inst.exports._initialize?.();
     this.x = inst.exports;
+  }
+
+  /** @param {WebAssembly.Module} module */
+  static async create(module) {
+    let inst;
+    inst = await WebAssembly.instantiate(module, imports(() => inst.exports.memory));
+    return new Oximg(inst);
   }
 
   /** Linear memory never shrinks: this is the high-water mark. */
@@ -90,13 +103,18 @@ export class Oximg {
     return this.call(this.x.oximg_process, src, w, h, fmt, q);
   }
 
-  /** A JPEG to packed RGB8 at full size; `bytes` holds the pixels. */
-  decode(src) {
-    return this.call(this.x.oximg_decode, src);
+  /** Format code (see TYPES) and stored width/height, from the header. */
+  probe(src) {
+    return this.call(this.x.oximg_probe, src);
   }
 
-  /** Packed RGB8 to JPEG; `encoder` is one of ENCODERS. */
-  encode(rgb, w, h, q, encoder = ENCODERS.jpegli) {
-    return this.call(this.x.oximg_encode, rgb, w, h, q, encoder);
+  /** A JPEG to packed pixels at full size: RGB8, or RGBA8 for channels 4. */
+  decode(src, channels = 3) {
+    return this.call(this.x.oximg_decode, src, channels);
+  }
+
+  /** Packed RGB8 (or RGBA8, channels 4) to JPEG; `encoder` is one of ENCODERS. */
+  encode(px, w, h, q, encoder = ENCODERS.jpegli, channels = 3) {
+    return this.call(this.x.oximg_encode, px, w, h, channels, q, encoder);
   }
 }
