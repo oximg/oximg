@@ -107,6 +107,10 @@ examples_smoke_avif() {
 }
 
 step fmt any cargo fmt --check
+# crates/jpegli-sys is a path dependency, not a workspace member: the
+# root's fmt and clippy do not reach it.
+step fmt-jpegli-sys any cargo fmt --check --manifest-path crates/jpegli-sys/Cargo.toml
+step clippy-jpegli-sys any cargo clippy --manifest-path crates/jpegli-sys/Cargo.toml --target-dir target -- -D warnings
 # fuzz/ is its own crate with its own lockfile, which no other step
 # builds: without this a dependency change leaves it stale (#148).
 step fuzz-lock any cargo metadata --locked --format-version 1 --manifest-path fuzz/Cargo.toml

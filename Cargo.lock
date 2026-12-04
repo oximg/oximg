@@ -1070,13 +1070,13 @@ dependencies = [
  "gif",
  "hmac",
  "jpegli",
- "jpegli-sys",
  "libc",
  "libwebp-sys",
  "mimalloc",
  "moxcms",
  "mozjpeg",
  "mozjpeg-sys",
+ "oximg-jpegli-sys",
  "pic-scale",
  "png",
  "quantette",
@@ -1085,6 +1085,14 @@ dependencies = [
  "sha2",
  "tokio",
  "ureq",
+]
+
+[[package]]
+name = "oximg-jpegli-sys"
+version = "0.1.0+libjxl.3d6e26b"
+dependencies = [
+ "cmake",
+ "libc",
 ]
 
 [[package]]

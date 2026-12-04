@@ -4,7 +4,7 @@ version = "0.23.0"
 edition = "2024"
 # The fuzz harness, the website, the local gate, and the agent
 # instructions are repo tools, not crate content.
-exclude = ["fuzz/", "site/", "deploy/", "scripts/", ".githooks/", ".claude/", ".cursor/", ".grok/", "AGENTS.md", "CLAUDE.md"]
+exclude = ["crates/", "fuzz/", "site/", "deploy/", "scripts/", ".githooks/", ".claude/", ".cursor/", ".grok/", "AGENTS.md", "CLAUDE.md"]
 # Bounded by pic-scale (1.89); verified by the CI msrv job.
 rust-version = "1.90"
 description = "High-performance image compression: library, CLI, and self-hostable server (PoC)."
@@ -40,7 +40,8 @@ anyhow = "1"
 mimalloc = { version = "0.1.52", optional = true }
 # The libjpeg-style API directly: the `jpegli` crate cannot set a
 # progressive scan script (see src/pipeline/jpegli_enc.rs).
-jpegli-sys = "0.1.0"
+# Our own binding (crates/jpegli-sys), built from a pinned libjxl.
+jpegli-sys = { package = "oximg-jpegli-sys", version = "0.1.0", path = "crates/jpegli-sys" }
 # Already in the tree via axum's default `json` feature; declared here so
 # the gs:// source path can parse token responses without hand-rolling JSON.
 serde_json = { version = "1", optional = true }

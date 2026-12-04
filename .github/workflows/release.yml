@@ -17,6 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Fetch the jpegli sources (crates/jpegli-sys)
+        run: scripts/jpegli-src.sh
       - name: Install build dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake nasm
       - uses: dtolnay/rust-toolchain@stable
@@ -39,11 +41,28 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v5
+      - name: Fetch the jpegli sources (crates/jpegli-sys)
+        run: scripts/jpegli-src.sh
       - name: Install build dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake nasm
       - uses: dtolnay/rust-toolchain@stable
       - uses: rust-lang/crates-io-auth-action@v1
         id: auth
+      # oximg depends on its jpegli binding by version, so the binding
+      # goes first, and only when its version is not on crates.io yet:
+      # most releases do not touch it.
+      - name: Publish oximg-jpegli-sys to crates.io (new versions only)
+        run: |
+          ver=$(cargo metadata --no-deps --format-version 1 --manifest-path crates/jpegli-sys/Cargo.toml | jq -r '.packages[0].version')
+          code=$(curl -s -o /dev/null -w '%{http_code}' -A 'oximg-release (https://github.com/oximg/oximg)' \
+            "https://crates.io/api/v1/crates/oximg-jpegli-sys/${ver/+/%2B}")
+          case $code in
+            200) echo "oximg-jpegli-sys $ver is already published" ;;
+            404) cargo publish --manifest-path crates/jpegli-sys/Cargo.toml ;;
+            *) echo "::error::crates.io answered $code for oximg-jpegli-sys $ver"; exit 1 ;;
+          esac
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
       - name: Publish to crates.io
         run: cargo publish
         env:
@@ -58,6 +77,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v5
+      - name: Fetch the jpegli sources (crates/jpegli-sys)
+        run: scripts/jpegli-src.sh
       # The package ships the wasm module, built here from the tagged
       # commit; npm/ in git holds only its JS.
       - uses: ./.github/actions/wasm-toolchain
@@ -134,6 +155,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v5
+      - name: Fetch the jpegli sources (crates/jpegli-sys)
+        run: scripts/jpegli-src.sh
       - name: Install build dependencies (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake nasm
@@ -229,6 +252,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v5
+      - name: Fetch the jpegli sources (crates/jpegli-sys)
+        run: scripts/jpegli-src.sh
       # rust:alpine is multi-arch, so each runner pulls its own
       # architecture and builds natively — no QEMU in the loop.
       - name: Build in Alpine

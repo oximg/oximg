@@ -32,6 +32,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
+      - name: Fetch the jpegli sources (crates/jpegli-sys)
+        run: scripts/jpegli-src.sh
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -67,6 +69,13 @@ jobs:
       - name: Fuzz lockfile is current
         if: matrix.arch == 'amd64'
         run: cargo metadata --locked --format-version 1 --manifest-path fuzz/Cargo.toml > /dev/null
+      # crates/jpegli-sys is a path dependency, not a workspace member:
+      # the root's fmt and clippy do not reach it.
+      - name: jpegli-sys fmt and clippy
+        if: matrix.arch == 'amd64'
+        run: |
+          cargo fmt --check --manifest-path crates/jpegli-sys/Cargo.toml
+          cargo clippy --manifest-path crates/jpegli-sys/Cargo.toml --target-dir target -- -D warnings
       - name: Clippy (default features)
         run: cargo clippy --release --all-targets -- -D warnings
       - name: Clippy (avif)
@@ -110,6 +119,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Fetch the jpegli sources (crates/jpegli-sys)
+        run: scripts/jpegli-src.sh
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -127,6 +138,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Fetch the jpegli sources (crates/jpegli-sys)
+        run: scripts/jpegli-src.sh
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -181,6 +194,8 @@ jobs:
         ruby: ["3.2", "3.4"]
     steps:
       - uses: actions/checkout@v5
+      - name: Fetch the jpegli sources (crates/jpegli-sys)
+        run: scripts/jpegli-src.sh
       - name: Install build dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake nasm
       - uses: dtolnay/rust-toolchain@stable
@@ -217,6 +232,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Fetch the jpegli sources (crates/jpegli-sys)
+        run: scripts/jpegli-src.sh
       # The probe library too, with the recipe the release uses: it must
       # load on the bare Alpine below, where there is no libstdc++.
       - name: Build the musl binary and probe library in Alpine

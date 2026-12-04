@@ -5023,7 +5023,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ## BSD 3-Clause &quot;New&quot; or &quot;Revised&quot; License
 
 Used by:
-- [jpegli-sys 0.1.0+0.10.2](https://crates.io/crates/jpegli-sys)
+- [oximg-jpegli-sys 0.1.0+libjxl.3d6e26b](https://github.com/oximg/oximg)
 
 ```
 BSD 3-Clause License

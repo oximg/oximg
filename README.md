@@ -301,13 +301,15 @@ reservation that points here.
 ## Development
 
 Building a checkout needs a C/C++ toolchain plus **cmake** and
-**nasm** with the *default* features — `jpegli-sys` compiles the
-jpegli C++ encoder from source and `mozjpeg-sys` assembles its SIMD —
-not just for AVIF (which additionally wants `pkg-config` itself, plus
-SVT-AV1 >= 4.1 and dav1d visible to it):
+**nasm** with the *default* features — `crates/jpegli-sys` compiles
+the jpegli C++ encoder from source and `mozjpeg-sys` assembles its
+SIMD — not just for AVIF (which additionally wants `pkg-config`
+itself, plus SVT-AV1 >= 4.1 and dav1d visible to it). jpegli's
+sources are a git submodule:
 
 ```sh
 sudo apt-get install cmake nasm     # or: brew install cmake nasm
+scripts/jpegli-src.sh               # the libjxl submodule, without its test data
 cargo build --release
 cargo test --release                # hermetic: no network, fixtures committed
 ```

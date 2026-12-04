@@ -9,12 +9,19 @@ conversation up front usually saves a rewrite.
 A stable Rust toolchain and a C/C++ toolchain, plus two tools the
 **default** features already require:
 
-- **cmake** — `jpegli-sys` builds the jpegli C++ encoder from source.
+- **cmake** — `crates/jpegli-sys` builds the jpegli C++ encoder from
+  source.
 - **nasm** — `mozjpeg-sys` assembles mozjpeg's SIMD.
 
 So `cargo build --release` fails without them even with AVIF off.
 Debian/Ubuntu: `sudo apt-get install cmake nasm`. macOS:
 `brew install cmake nasm`.
+
+jpegli's sources are the libjxl git submodule under
+`crates/jpegli-sys/`. After cloning, run `scripts/jpegli-src.sh`: it
+fetches the submodule and the four nested ones the build reads.
+`git submodule update --init --recursive` works too, but also pulls
+libjxl's test data and the third-party trees jpegli does not build.
 
 The `avif` feature additionally needs `pkg-config` itself, plus
 SVT-AV1 >= 4.1 and dav1d visible to it (Debian/Ubuntu:
