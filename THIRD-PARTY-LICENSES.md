@@ -4877,7 +4877,7 @@ Used by:
 - [libc 0.2.186](https://github.com/rust-lang/libc)
 - [litrs 1.0.0](https://github.com/LukasKalbertodt/litrs)
 - [miniz_oxide 0.8.9](https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide)
-- [pin-project-lite 0.2.17](https://github.com/taiki-e/pin-project-lite)
+- [pin-project-lite 0.2.19](https://github.com/taiki-e/pin-project-lite)
 - [proc-macro2 1.0.106](https://github.com/dtolnay/proc-macro2)
 - [quantette 0.6.0](https://github.com/IanManske/quantette)
 - [quote 1.0.46](https://github.com/dtolnay/quote)
