@@ -32,10 +32,14 @@ HTTP interface without notice.
 
 ### Changed
 
-- **oximg owns its jpegli binding** (#211). The jpegli encoder now comes
-  from `oximg-jpegli-sys` (`crates/jpegli-sys`), built from a libjxl
-  git submodule, instead of the unmaintained `jpegli-sys` crate. It
-  builds the same libjxl commit, and output is byte-identical. A
+- **oximg owns its jpegli binding, built from google/jpegli** (#211).
+  The jpegli encoder now comes from `oximg-jpegli-sys`
+  (`crates/jpegli-sys`) instead of the unmaintained `jpegli-sys`
+  crate. Its source is a google/jpegli git submodule (`c7d342c`,
+  2026-11-18), where jpegli lives since it left libjxl; that is 2.5
+  years of upstream fixes past the libjxl commit `jpegli-sys` built,
+  among them a buffer overflow with chroma refinement and allocations
+  the memory manager did not count. Output is byte-identical. A
   checkout needs `scripts/jpegli-src.sh` (or a recursive submodule
   update) before it builds.
 

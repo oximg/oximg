@@ -40,8 +40,8 @@ anyhow = "1"
 mimalloc = { version = "0.1.52", optional = true }
 # The libjpeg-style API directly: the `jpegli` crate cannot set a
 # progressive scan script (see src/pipeline/jpegli_enc.rs).
-# Our own binding (crates/jpegli-sys), built from a pinned libjxl.
-jpegli-sys = { package = "oximg-jpegli-sys", version = "0.1.0", path = "crates/jpegli-sys" }
+# Our own binding (crates/jpegli-sys), built from a pinned google/jpegli.
+jpegli-sys = { package = "oximg-jpegli-sys", version = "0.2.0", path = "crates/jpegli-sys" }
 # Already in the tree via axum's default `json` feature; declared here so
 # the gs:// source path can parse token responses without hand-rolling JSON.
 serde_json = { version = "1", optional = true }

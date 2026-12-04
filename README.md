@@ -309,7 +309,7 @@ sources are a git submodule:
 
 ```sh
 sudo apt-get install cmake nasm     # or: brew install cmake nasm
-scripts/jpegli-src.sh               # the libjxl submodule, without its test data
+scripts/jpegli-src.sh               # the google/jpegli submodule, without its test data
 cargo build --release
 cargo test --release                # hermetic: no network, fixtures committed
 ```
@@ -832,7 +832,7 @@ notice. The `@oximg` npm package is a name reservation.
 
 [Apache-2.0](LICENSE).
 
-The compiled binary statically links third-party code (jpegli/libjxl —
+The compiled binary statically links third-party code (jpegli —
 BSD-3-Clause, Highway — Apache-2.0, mozjpeg/libjpeg-turbo — IJG). Their
 license texts and required notices are bundled in
 [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md), generated with

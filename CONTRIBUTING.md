@@ -17,11 +17,11 @@ So `cargo build --release` fails without them even with AVIF off.
 Debian/Ubuntu: `sudo apt-get install cmake nasm`. macOS:
 `brew install cmake nasm`.
 
-jpegli's sources are the libjxl git submodule under
+jpegli's sources are the google/jpegli git submodule under
 `crates/jpegli-sys/`. After cloning, run `scripts/jpegli-src.sh`: it
-fetches the submodule and the four nested ones the build reads.
+fetches the submodule and the three nested ones the build reads.
 `git submodule update --init --recursive` works too, but also pulls
-libjxl's test data and the third-party trees jpegli does not build.
+jpegli's test data and the third-party trees it does not build.
 
 The `avif` feature additionally needs `pkg-config` itself, plus
 SVT-AV1 >= 4.1 and dav1d visible to it (Debian/Ubuntu:
