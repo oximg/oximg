@@ -19,6 +19,7 @@ RUN git clone --depth 1 https://gitlab.com/AOMediaCodec/SVT-AV1.git /svt \
 WORKDIR /app
 COPY Cargo.toml Cargo.lock build.rs ./
 COPY src ./src
+COPY crates ./crates
 COPY examples ./examples
 # Deployment-specific codegen tuning, e.g. --build-arg RUSTFLAGS="-C target-cpu=native".
 ARG RUSTFLAGS=""

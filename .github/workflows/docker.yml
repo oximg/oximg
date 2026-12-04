@@ -26,6 +26,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v5
+      - name: Fetch the jpegli sources (crates/jpegli-sys)
+        run: scripts/jpegli-src.sh
       - uses: docker/setup-buildx-action@v3
       - name: Build image
         uses: docker/build-push-action@v6

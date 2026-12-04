@@ -18,6 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Fetch the jpegli sources (crates/jpegli-sys)
+        run: scripts/jpegli-src.sh
       # cargo-about is pinned: its output must match the committed
       # THIRD-PARTY-LICENSES.md byte-for-byte, and 0.9.2 re-picked
       # license files across the tree, turning a tool update into a

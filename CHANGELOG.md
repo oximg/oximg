@@ -30,11 +30,21 @@ HTTP interface without notice.
   16–25% smaller at equal SSIMULACRA2. The numbers and the bench are in
   `deploy/cloudflare-workers/README.md`.
 
+### Changed
+
+- **oximg owns its jpegli binding** (#211). The jpegli encoder now comes
+  from `oximg-jpegli-sys` (`crates/jpegli-sys`), built from a libjxl
+  git submodule, instead of the unmaintained `jpegli-sys` crate. It
+  builds the same libjxl commit, and output is byte-identical. A
+  checkout needs `scripts/jpegli-src.sh` (or a recursive submodule
+  update) before it builds.
+
 ### Fixed
 
-- **The wasm build links on Linux hosts.** jpegli-sys asks for
-  `stdc++` there, and wasi-sdk ships only libc++. `env.sh` now provides
-  that name.
+- **The wasm build links on Linux hosts.** The old binding chose its
+  C++ runtime by the host OS and asked for `stdc++`, which wasi-sdk
+  does not ship. The new one chooses by the target, so the wasm builds
+  need no shim or crate patch for jpegli.
 
 ## [0.23.0] - 2026-11-23
 

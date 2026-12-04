@@ -224,17 +224,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "jpegli-sys"
-version = "0.1.0+0.10.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1f029b854497dee11f3fd279a23870520f245417adaa882f4310a666a53891a8"
-dependencies = [
- "cmake",
- "libc",
- "pkg-config",
-]
-
-[[package]]
 name = "libc"
 version = "0.2.189"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -380,11 +369,11 @@ dependencies = [
  "cc",
  "fast_image_resize",
  "gif",
- "jpegli-sys",
  "libwebp-sys",
  "moxcms",
  "mozjpeg",
  "mozjpeg-sys",
+ "oximg-jpegli-sys",
  "pic-scale",
  "png",
  "quantette",
@@ -396,6 +385,14 @@ version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
  "oximg",
+]
+
+[[package]]
+name = "oximg-jpegli-sys"
+version = "0.1.0+libjxl.3d6e26b"
+dependencies = [
+ "cmake",
+ "libc",
 ]
 
 [[package]]

@@ -10,6 +10,7 @@ on:
     paths:
       - "src/**"
       - "fuzz/**"
+      - "crates/**"
       - ".github/workflows/fuzz.yml"
   schedule:
     - cron: "17 3 * * 1"
@@ -22,6 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Fetch the jpegli sources (crates/jpegli-sys)
+        run: scripts/jpegli-src.sh
       - name: Install build dependencies
         run: |
           sudo apt-get update

@@ -20,3 +20,5 @@ npm/LICENSE
 npm/THIRD-PARTY-LICENSES.md
 npm/*.tgz
 npm/test-results/
+# A path crate built on its own writes a lockfile; the root lock is the one.
+crates/*/Cargo.lock

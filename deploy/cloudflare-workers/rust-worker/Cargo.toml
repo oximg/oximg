@@ -19,7 +19,6 @@ console_error_panic_hook = "0.1.7"
 # libc-crate gaps on wasm32-unknown-unknown; ../vendor.sh creates these
 # from the registry copies plus ../patches/.
 mozjpeg = { path = "../vendor/mozjpeg" }
-jpegli-sys = { path = "../vendor/jpegli-sys" }
 
 [profile.release]
 lto = true

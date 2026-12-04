@@ -11,6 +11,8 @@ on:
       - "npm/**"
       - "deploy/cloudflare-workers/**"
       - "src/**"
+      - "crates/**"
+      - "scripts/jpegli-src.sh"
       - "build.rs"
       - "Cargo.toml"
       - "Cargo.lock"
@@ -23,6 +25,8 @@ on:
       - "npm/**"
       - "deploy/cloudflare-workers/**"
       - "src/**"
+      - "crates/**"
+      - "scripts/jpegli-src.sh"
       - "build.rs"
       - "Cargo.toml"
       - "Cargo.lock"
@@ -49,6 +53,8 @@ jobs:
         working-directory: npm
     steps:
       - uses: actions/checkout@v5
+      - name: Fetch the jpegli sources (crates/jpegli-sys)
+        run: ../scripts/jpegli-src.sh
       - uses: ./.github/actions/wasm-toolchain
       - uses: actions/setup-node@v4
         with:

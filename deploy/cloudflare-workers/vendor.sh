@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Copy the crates that need a wasm32-unknown-unknown fix out of the cargo
-# registry into vendor/ and apply patches/. vendor/ is gitignored: the
-# jpegli-sys crate carries ~30 MB of libjxl source.
+# registry into vendor/ and apply patches/. vendor/ is gitignored.
 set -euo pipefail
 cd "$(dirname "$0")"
 reg=$(echo "${CARGO_HOME:-$HOME/.cargo}"/registry/src/index.crates.io-*)
