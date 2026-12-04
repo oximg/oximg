@@ -82,16 +82,17 @@ fn main() {
     }
 }
 
-/// The C++ runtime a target's toolchain ships: libc++ for Apple, the
-/// BSDs, Android and wasm (wasi-sdk), none for MSVC (the linker finds
-/// it), libstdc++ elsewhere.
+/// The C++ runtime a target's toolchain ships: libc++ for Apple,
+/// FreeBSD, OpenBSD and wasm (wasi-sdk), `c++_shared` on Android, none
+/// for MSVC (the linker finds it), libstdc++ elsewhere, NetBSD included
+/// (its base compiler is GCC).
 fn default_cxx_runtime(arch: &str, os: &str, target_env: &str) -> Option<&'static str> {
     if target_env == "msvc" {
         None
     } else if arch == "wasm32"
         || matches!(
             os,
-            "macos" | "ios" | "tvos" | "watchos" | "visionos" | "freebsd" | "openbsd" | "netbsd"
+            "macos" | "ios" | "tvos" | "watchos" | "visionos" | "freebsd" | "openbsd"
         )
     {
         Some("c++")

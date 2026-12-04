@@ -19,8 +19,8 @@ crate carries those sources.
 ## What differs from jpegli-sys 0.1.0
 
 - The C++ runtime is chosen by the **target**, not the host: libc++
-  for Apple, the BSDs and wasm; `c++_shared` on Android; nothing on
-  MSVC; libstdc++ elsewhere. Set `CXXSTDLIB` to override it (empty for
+  for Apple, FreeBSD, OpenBSD and wasm; `c++_shared` on Android;
+  nothing on MSVC; libstdc++ elsewhere, NetBSD included. Set `CXXSTDLIB` to override it (empty for
   none), as with the `cc` crate.
 - On wasm32, an empty `shim-include/setjmp.h` stands in for wasi-libc's,
   which refuses to compile without wasm exception handling; jpegli
