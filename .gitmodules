@@ -1,0 +1,4 @@
+[submodule "crates/jpegli-sys/libjxl"]
+	path = crates/jpegli-sys/libjxl
+	url = https://github.com/libjxl/libjxl
+	shallow = true
