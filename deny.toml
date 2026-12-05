@@ -10,6 +10,9 @@ all-features = true
 # RUSTSEC advisory-db. Default action for vulnerabilities is "deny".
 # Add IDs here (with a reason) only to consciously accept a specific finding.
 ignore = []
+# A yanked lockfile entry fails the gate, so the next yank shows up in a PR
+# rather than as a `cargo publish` warning at release time (#214).
+yanked = "deny"
 
 [licenses]
 # Permissive allow-list. Anything outside this — notably AGPL/GPL/LGPL — fails
