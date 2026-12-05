@@ -687,7 +687,7 @@ extern "C-unwind" {
         num_lines: JDIMENSION,
     ) -> JDIMENSION;
     pub fn jpegli_finish_compress(cinfo: &mut jpegli_compress_struct);
-    pub fn jpegli_calc_jpegli_dimensions(cinfo: &mut jpegli_compress_struct);
+    pub fn jpegli_calc_jpeg_dimensions(cinfo: &mut jpegli_compress_struct);
     pub fn jpegli_write_raw_data(
         cinfo: &mut jpegli_compress_struct,
         data: JSAMPIMAGE,
@@ -779,6 +779,100 @@ extern "C-unwind" {
         icc_data_ptr: *mut *mut JOCTET,
         icc_data_len: *mut ::std::os::raw::c_uint,
     ) -> boolean;
+}
+
+/// Sample type for [`jpegli_set_input_format`] and
+/// [`jpegli_set_output_format`] (jpegli's `types.h`).
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum JpegliDataType {
+    /// f32, nominal range 0.0-1.0 (may exceed it for wide gamut).
+    JPEGLI_TYPE_FLOAT = 0,
+    JPEGLI_TYPE_UINT8 = 2,
+    JPEGLI_TYPE_UINT16 = 3,
+    /// IEEE 754 half precision. Declared, but at google/jpegli c7d342c
+    /// both jpegli_set_input_format and jpegli_set_output_format reject
+    /// it with a fatal error.
+    JPEGLI_TYPE_FLOAT16 = 5,
+}
+
+/// Byte order of multi-byte samples (jpegli's `types.h`).
+#[repr(u32)]
+#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+pub enum JpegliEndianness {
+    JPEGLI_NATIVE_ENDIAN = 0,
+    JPEGLI_LITTLE_ENDIAN = 1,
+    JPEGLI_BIG_ENDIAN = 2,
+}
+
+// jpegli's own extensions to the libjpeg API (encode.h, decode.h,
+// types.h). Call the encoder ones after jpegli_set_defaults and before
+// jpegli_start_compress; jpegli_set_quality / jpegli_set_distance pick
+// their quant tables by the sampling factors in place when they run.
+extern "C" {
+    /// Sets the quant tables from a Butteraugli target distance (lower
+    /// is higher quality) instead of a quality, with a separate table
+    /// for each chroma component. Call it after jpegli_set_defaults or
+    /// the last jpegli_set_colorspace: it may reassign the components'
+    /// table indexes.
+    pub fn jpegli_set_distance(
+        cinfo: &mut jpegli_compress_struct,
+        distance: f32,
+        force_baseline: boolean,
+    );
+    /// Targets a PSNR instead of a fixed distance: the encoder searches
+    /// distances in `min_distance..=max_distance` for one whose output
+    /// reaches `psnr` dB within `tolerance`, at the cost of extra
+    /// quantization passes. `psnr` 0 (the default) turns it off.
+    pub fn jpegli_set_psnr(
+        cinfo: &mut jpegli_compress_struct,
+        psnr: f32,
+        tolerance: f32,
+        min_distance: f32,
+        max_distance: f32,
+    );
+    /// The distance jpegli_set_quality uses for `quality`.
+    pub fn jpegli_quality_to_distance(quality: ::std::os::raw::c_int) -> f32;
+    /// Adaptive quantization; on after jpegli_set_defaults.
+    pub fn jpegli_enable_adaptive_quantization(cinfo: &mut jpegli_compress_struct, value: boolean);
+    /// Encodes RGB input in jpegli's XYB colour space: the frame is
+    /// stored as RGB components with the blue one subsampled 2x and a
+    /// quant table per component. The library writes no ICC profile;
+    /// the caller must write XYB's (cjpegli builds it in lib/extras), or
+    /// decoders show the raw XYB values.
+    pub fn jpegli_set_xyb_mode(cinfo: &mut jpegli_compress_struct);
+    /// The CICP transfer function of the input (for HDR inputs).
+    pub fn jpegli_set_cicp_transfer_function(
+        cinfo: &mut jpegli_compress_struct,
+        code: ::std::os::raw::c_int,
+    );
+    /// The scan script jpegli writes when the caller sets none: 0 (the
+    /// default) one full-spectrum scan, i.e. sequential output; 1 DC,
+    /// then AC in two successive-approximation passes; 2 (what
+    /// jpegli_simple_progression sets) DC, low AC, then AC in three
+    /// passes. jpegli derives progressive_mode from the script.
+    pub fn jpegli_set_progressive_level(
+        cinfo: &mut jpegli_compress_struct,
+        level: ::std::os::raw::c_int,
+    );
+    /// Scales the standard (Annex K style) base tables instead of
+    /// jpegli's own when the quality or distance is set.
+    pub fn jpegli_use_standard_quant_tables(cinfo: &mut jpegli_compress_struct);
+    /// The sample type and byte order jpegli_write_scanlines reads:
+    /// UINT8 (the default), UINT16 or FLOAT.
+    pub fn jpegli_set_input_format(
+        cinfo: &mut jpegli_compress_struct,
+        data_type: JpegliDataType,
+        endianness: JpegliEndianness,
+    );
+    /// The sample type and byte order jpegli_read_scanlines writes:
+    /// UINT8 (the default), UINT16 or FLOAT.
+    pub fn jpegli_set_output_format(
+        cinfo: &mut jpegli_decompress_struct,
+        data_type: JpegliDataType,
+        endianness: JpegliEndianness,
+    );
+    pub fn jpegli_bytes_per_sample(data_type: JpegliDataType) -> ::std::os::raw::c_int;
 }
 
 /// libjpeg's `jpeg_create_decompress` macro: passes this binding's

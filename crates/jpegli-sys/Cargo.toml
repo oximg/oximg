@@ -1,7 +1,7 @@
 [package]
 name = "oximg-jpegli-sys"
 # The build metadata names the google/jpegli commit the sources come from.
-version = "0.2.0+jpegli.c7d342c"
+version = "0.3.0+jpegli.c7d342c"
 edition = "2021"
 rust-version = "1.90"
 description = "FFI bindings to jpegli (libjpeg-compatible JPEG codec), built from google/jpegli source; oximg's binding"

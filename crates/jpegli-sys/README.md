@@ -24,6 +24,17 @@ when it runs, so set the sampling factors before it.
 
 ## What differs from jpegli-sys 0.1.0
 
+- jpegli's own API extensions are bound (0.3.0): `jpegli_set_distance`,
+  `jpegli_set_psnr`, `jpegli_quality_to_distance`,
+  `jpegli_enable_adaptive_quantization`, `jpegli_set_xyb_mode`,
+  `jpegli_set_cicp_transfer_function`, `jpegli_set_progressive_level`,
+  `jpegli_use_standard_quant_tables`, `jpegli_set_input_format` /
+  `jpegli_set_output_format` (UINT8, UINT16, FLOAT; FLOAT16 is declared
+  upstream but rejected) and `jpegli_bytes_per_sample`.
+  `tests/api.rs` calls each one and checks its effect on the output.
+- `jpegli_calc_jpeg_dimensions` has its real name; 0.1.0 and 0.2.0
+  declared `jpegli_calc_jpegli_dimensions`, which cannot link.
+
 - The C++ runtime is chosen by the **target**, not the host: libc++
   for Apple, FreeBSD, OpenBSD and wasm; `c++_shared` on Android;
   nothing on MSVC; libstdc++ elsewhere, NetBSD included. Set `CXXSTDLIB` to override it (empty for
