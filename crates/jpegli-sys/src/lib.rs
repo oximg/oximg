@@ -809,12 +809,16 @@ pub enum JpegliEndianness {
 // types.h). C-unwind like the block above: the setters report bad
 // arguments and states through error_exit, which may panic.
 //
-// Order, per encode.h at c7d342c: jpegli_set_xyb_mode,
-// jpegli_set_cicp_transfer_function and jpegli_use_standard_quant_tables
-// go before jpegli_set_defaults, which reads them. Sampling-factor
-// changes go before jpegli_set_quality / jpegli_set_distance, which pick
-// their quant tables by the sampling in place. The other encoder
-// setters go anywhere before jpegli_start_compress.
+// Order, per encode.h and encode.cc at c7d342c:
+// - before jpegli_set_defaults, which reads them: jpegli_set_xyb_mode,
+//   jpegli_set_cicp_transfer_function, jpegli_use_standard_quant_tables;
+// - after it, which resets them: jpegli_set_quality / jpegli_set_distance
+//   (it sets quality 90), jpegli_set_psnr, jpegli_set_progressive_level;
+//   and sampling-factor changes go before the quality or distance, which
+//   pick their quant tables by the sampling in place;
+// - anywhere before jpegli_start_compress (only jpegli_CreateCompress
+//   sets them): jpegli_enable_adaptive_quantization,
+//   jpegli_set_input_format.
 extern "C-unwind" {
     /// Sets the quant tables from a Butteraugli target distance (lower
     /// is higher quality) instead of a quality, with a separate table
