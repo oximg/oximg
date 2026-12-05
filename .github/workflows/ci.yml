@@ -71,11 +71,11 @@ jobs:
         run: cargo metadata --locked --format-version 1 --manifest-path fuzz/Cargo.toml > /dev/null
       # crates/jpegli-sys is a path dependency, not a workspace member:
       # the root's fmt and clippy do not reach it.
-      - name: jpegli-sys fmt and clippy
-        if: matrix.arch == 'amd64'
+      - name: jpegli-sys fmt, clippy and tests
         run: |
           cargo fmt --check --manifest-path crates/jpegli-sys/Cargo.toml
-          cargo clippy --manifest-path crates/jpegli-sys/Cargo.toml --target-dir target -- -D warnings
+          cargo clippy --manifest-path crates/jpegli-sys/Cargo.toml --all-targets --target-dir target -- -D warnings
+          cargo test --manifest-path crates/jpegli-sys/Cargo.toml --target-dir target
       - name: Clippy (default features)
         run: cargo clippy --release --all-targets -- -D warnings
       - name: Clippy (avif)
