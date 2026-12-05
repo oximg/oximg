@@ -181,10 +181,10 @@ impl JpegliEncoder {
             ffi::jpegli_set_defaults(&mut enc.cinfo);
             enc.cinfo.image_width = w as ffi::JDIMENSION;
             enc.cinfo.image_height = h as ffi::JDIMENSION;
-            ffi::jpegli_set_quality(&mut enc.cinfo, quality as c_int, 0);
             // 4:4:4, stated rather than inherited: jpegli_set_defaults
-            // picks 4:2:0 from libjxl f602da1 (2024-04-19) on, which
-            // would change every output's size and quality on a bump.
+            // picks 4:2:0 from libjxl f602da1 (2024-04-19) on. Before
+            // jpegli_set_quality, which picks its quant tables by the
+            // sampling in place (4:2:0 gets rescaled ones).
             let comps = std::slice::from_raw_parts_mut(
                 enc.cinfo.comp_info,
                 enc.cinfo.num_components as usize,
@@ -193,6 +193,7 @@ impl JpegliEncoder {
                 c.h_samp_factor = 1;
                 c.v_samp_factor = 1;
             }
+            ffi::jpegli_set_quality(&mut enc.cinfo, quality as c_int, 0);
             match mode {
                 JpegMode::Progressive => {
                     debug_assert_eq!(enc.cinfo.num_components, 3);
@@ -479,6 +480,52 @@ mod tests {
             assert_eq!(n, 3, "{mode:?}");
             let sampling: Vec<u8> = (0..n).map(|k| sof[7 + 3 * k]).collect();
             assert_eq!(sampling, [0x11; 3], "{mode:?}");
+        }
+    }
+
+    /// The quant tables are jpegli's 4:4:4 ones, not the 4:2:0 ones
+    /// applied to a 4:4:4 frame: jpegli_set_quality picks them by the
+    /// sampling in place when it runs. Its 4:4:4 chroma table is coarser
+    /// than luma; the 4:2:0 rescale makes chroma the finer of the two
+    /// (in the wrong order on google/jpegli c7d342c, q85 gave luma 782,
+    /// chroma 657).
+    #[test]
+    fn quant_tables_match_444() {
+        let (px, w, h) = frame();
+        for mode in [
+            JpegMode::Progressive,
+            JpegMode::Sequential,
+            JpegMode::Streaming,
+        ] {
+            let jpeg = encode(&px, w, h, mode);
+            let mut sums = [0u32; 2];
+            for (_, dqt) in segments(&jpeg).iter().filter(|(m, _)| *m == 0xDB) {
+                let mut i = 0;
+                while i < dqt.len() {
+                    let (wide, id) = (dqt[i] >> 4 != 0, usize::from(dqt[i] & 15));
+                    let n = if wide { 128 } else { 64 };
+                    let t = &dqt[i + 1..i + 1 + n];
+                    let sum: u32 = if wide {
+                        t.as_chunks::<2>()
+                            .0
+                            .iter()
+                            .map(|&b| u32::from(u16::from_be_bytes(b)))
+                            .sum()
+                    } else {
+                        t.iter().map(|&b| u32::from(b)).sum()
+                    };
+                    if id < 2 {
+                        sums[id] = sum;
+                    }
+                    i += 1 + n;
+                }
+            }
+            assert!(
+                sums[1] > sums[0],
+                "{mode:?}: luma {} chroma {}",
+                sums[0],
+                sums[1]
+            );
         }
     }
 

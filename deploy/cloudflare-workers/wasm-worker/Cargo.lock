@@ -376,7 +376,7 @@ dependencies = [
 
 [[package]]
 name = "oximg-jpegli-sys"
-version = "0.1.0+libjxl.3d6e26b"
+version = "0.2.0+jpegli.c7d342c"
 dependencies = [
  "cmake",
  "libc",

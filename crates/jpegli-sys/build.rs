@@ -1,5 +1,5 @@
-//! Builds jpegli-static (and the highway it needs) from the libjxl
-//! submodule with cmake, and links it with the C++ runtime of the
+//! Builds jpegli-static (and the highway it needs) from the
+//! google/jpegli submodule with cmake, and links it with the C++ runtime of the
 //! *target*.
 //!
 //! The binding this replaces chose that runtime with `#[cfg(target_os)]`,
@@ -12,11 +12,11 @@ use std::path::PathBuf;
 
 fn main() {
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
-    let source = manifest.join("libjxl");
+    let source = manifest.join("jpegli");
     if !source.join("lib/jpegli").is_dir() {
         panic!(
-            "{} is empty: run `git submodule update --init crates/jpegli-sys/libjxl` \
-             and see crates/jpegli-sys/README.md for its nested submodules",
+            "{} is empty: run scripts/jpegli-src.sh (the submodule and the nested ones \
+             the build reads; see crates/jpegli-sys/README.md)",
             source.display()
         );
     }
@@ -32,15 +32,19 @@ fn main() {
     config
         .define("BUILD_SHARED_LIBS", "OFF")
         .define("BUILD_TESTING", "OFF")
-        .define("JPEGXL_ENABLE_JPEGLI", "ON")
-        .define("JPEGXL_ENABLE_TOOLS", "OFF")
-        .define("JPEGXL_ENABLE_DOXYGEN", "OFF")
-        .define("JPEGXL_ENABLE_MANPAGES", "OFF")
-        .define("JPEGXL_ENABLE_BENCHMARK", "OFF")
-        .define("JPEGXL_ENABLE_EXAMPLES", "OFF")
-        .define("JPEGXL_ENABLE_JNI", "OFF")
-        .define("JPEGXL_ENABLE_SJPEG", "OFF")
-        .define("JPEGXL_ENABLE_OPENEXR", "OFF")
+        .define("JPEGLI_ENABLE_TOOLS", "OFF")
+        .define("JPEGLI_ENABLE_DOXYGEN", "OFF")
+        .define("JPEGLI_ENABLE_MANPAGES", "OFF")
+        .define("JPEGLI_ENABLE_BENCHMARK", "OFF")
+        .define("JPEGLI_ENABLE_JNI", "OFF")
+        .define("JPEGLI_ENABLE_SJPEG", "OFF")
+        .define("JPEGLI_ENABLE_OPENEXR", "OFF")
+        .define("JPEGLI_ENABLE_FUZZERS", "OFF")
+        // configure needs a CMS even though jpegli-static does not link
+        // one: the bundled skcms, so lcms2 is never taken from the host.
+        .define("JPEGLI_ENABLE_SKCMS", "ON")
+        // The bindings are the libjpeg 8 ABI (JPEG_LIB_VERSION 80): the
+        // struct layout differs from google/jpegli's default of 62.
         .define("JPEGLI_LIBJPEG_LIBRARY_SOVERSION", "8")
         .define("JPEGLI_LIBJPEG_LIBRARY_VERSION", "8.2.2")
         .build_target("jpegli-static");
@@ -69,7 +73,7 @@ fn main() {
     // Any rerun-if line turns off cargo's default whole-package tracking,
     // so name the native sources too: a submodule bump must rerun cmake.
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-changed=libjxl");
+    println!("cargo:rerun-if-changed=jpegli");
     println!("cargo:rerun-if-changed=shim-include");
     // cc's convention: CXXSTDLIB names the runtime, empty means none.
     println!("cargo:rerun-if-env-changed=CXXSTDLIB");

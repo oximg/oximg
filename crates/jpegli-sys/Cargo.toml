@@ -1,40 +1,31 @@
 [package]
 name = "oximg-jpegli-sys"
-# The build metadata names the libjxl commit the jpegli sources come from.
-version = "0.1.0+libjxl.3d6e26b"
+# The build metadata names the google/jpegli commit the sources come from.
+version = "0.2.0+jpegli.c7d342c"
 edition = "2021"
 rust-version = "1.90"
-description = "FFI bindings to jpegli (libjpeg-compatible JPEG codec), built from source; oximg's binding"
+description = "FFI bindings to jpegli (libjpeg-compatible JPEG codec), built from google/jpegli source; oximg's binding"
 license = "BSD-3-Clause"
 readme = "README.md"
 repository = "https://github.com/oximg/oximg"
 keywords = ["jpeg", "jpegli", "ffi"]
 categories = ["external-ffi-bindings", "multimedia::images"]
 links = "jpegli"
-# Only what the jpegli-static target compiles: libjxl's tests, docs and
-# the third-party trees jpegli does not build stay out, which keeps the
-# package under crates.io's 10 MB cap.
+# Only what the jpegli-static target configures and compiles: jpegli's
+# tests, docs and the third-party trees it does not build stay out,
+# which keeps the package under crates.io's 10 MB cap.
 exclude = [
-    "libjxl/testdata",
-    "libjxl/third_party/libpng",
-    "libjxl/third_party/sjpeg",
-    "libjxl/third_party/lcms",
-    "libjxl/third_party/googletest",
-    "libjxl/third_party/brotli/tests",
-    "libjxl/third_party/brotli/java",
-    "libjxl/third_party/brotli/csharp",
-    "libjxl/third_party/brotli/research",
-    "libjxl/third_party/brotli/js",
-    "libjxl/third_party/highway/g3doc",
-    "libjxl/third_party/skcms/profiles",
-    "libjxl/third_party/zlib/contrib",
-    "libjxl/examples",
-    "libjxl/experimental",
-    "libjxl/docker",
-    "libjxl/doc",
-    "libjxl/.github",
-    "libjxl/debian",
-    "libjxl/plugins",
+    "jpegli/testdata",
+    "jpegli/third_party/googletest",
+    "jpegli/third_party/lcms",
+    "jpegli/third_party/libpng",
+    "jpegli/third_party/sjpeg",
+    "jpegli/third_party/zlib",
+    "jpegli/third_party/highway/g3doc",
+    "jpegli/third_party/skcms/profiles",
+    "jpegli/doc",
+    "jpegli/debian",
+    "jpegli/.github",
 ]
 
 [lib]

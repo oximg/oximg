@@ -239,7 +239,7 @@ jobs:
       - name: Build the musl binary and probe library in Alpine
         run: |
           docker run --rm -v "$PWD":/src -w /src rust:alpine sh -c '
-            apk add --no-cache build-base cmake nasm >/dev/null &&
+            apk add --no-cache build-base cmake nasm linux-headers >/dev/null &&
             cargo build --release --locked &&
             sh rubygem/oximg/ext/build.sh'
           # Root inside the container is root on the mount too, so the

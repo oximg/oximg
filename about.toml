@@ -28,8 +28,8 @@ accepted = [
 # Dev-dependencies are not part of the shipped artifact.
 ignore-dev-dependencies = true
 
-# oximg-jpegli-sys (crates/jpegli-sys) carries the whole libjxl tree,
-# which has its own LICENSE files (libjxl, vendored highway); which one
+# oximg-jpegli-sys (crates/jpegli-sys) carries the google/jpegli tree,
+# which has its own LICENSE files (jpegli, vendored highway); which one
 # cargo-about's scan happens to pick for the crate varies by
 # environment, so the generated bundle flapped between runs. Pin the
 # crate to its own root LICENSE, the text the bundle has always carried
