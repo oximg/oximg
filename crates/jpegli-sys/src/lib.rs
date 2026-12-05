@@ -806,10 +806,11 @@ pub enum JpegliEndianness {
 }
 
 // jpegli's own extensions to the libjpeg API (encode.h, decode.h,
-// types.h). Call the encoder ones after jpegli_set_defaults and before
-// jpegli_start_compress; jpegli_set_quality / jpegli_set_distance pick
-// their quant tables by the sampling factors in place when they run.
-extern "C" {
+// types.h). C-unwind like the block above: the setters report bad
+// arguments and states through error_exit, which may panic.
+// jpegli_set_quality / jpegli_set_distance pick their quant tables by
+// the sampling factors in place when they run.
+extern "C-unwind" {
     /// Sets the quant tables from a Butteraugli target distance (lower
     /// is higher quality) instead of a quality, with a separate table
     /// for each chroma component. Call it after jpegli_set_defaults or

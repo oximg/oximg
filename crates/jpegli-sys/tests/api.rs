@@ -301,3 +301,26 @@ fn float_output_matches_u8_output() {
         .fold(0.0, f32::max);
     assert!(worst <= 1.0, "max |u8 - f32*255| = {worst}");
 }
+
+/// A setter's fatal error reaches a panicking error_exit and unwinds out
+/// through the binding to catch_unwind, as oximg's encoder relies on
+/// (FLOAT16 is rejected at c7d342c). This needs the C-unwind
+/// declaration; it cannot detect a plain "C" one, as unwinding through
+/// that is undefined behaviour, which this build happens to survive.
+#[test]
+fn setter_errors_unwind() {
+    extern "C-unwind" fn panic_exit(_: &mut jpegli_common_struct) {
+        std::panic::resume_unwind(Box::new("jpegli error"));
+    }
+    let caught = std::panic::catch_unwind(|| {
+        encode(|c| unsafe {
+            (*c.common.err).error_exit = Some(panic_exit);
+            jpegli_set_input_format(
+                c,
+                JpegliDataType::JPEGLI_TYPE_FLOAT16,
+                JpegliEndianness::JPEGLI_NATIVE_ENDIAN,
+            );
+        })
+    });
+    assert!(caught.is_err(), "FLOAT16 input was accepted");
+}
