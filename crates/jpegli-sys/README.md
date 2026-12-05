@@ -20,7 +20,10 @@ skcms). The published crate carries those sources.
 the same code 58 jpegli commits later. Note for callers:
 `jpegli_set_defaults` picks 4:2:0 since `f602da1` (2024-04-19), and
 `jpegli_set_quality` picks its quant tables by the sampling in place
-when it runs, so set the sampling factors before it.
+when it runs, so set the sampling factors before it. `jpegli_set_xyb_mode`,
+`jpegli_set_cicp_transfer_function` and `jpegli_use_standard_quant_tables`
+go before `jpegli_set_defaults`, which reads them (`src/lib.rs` has the
+order in full).
 
 ## What differs from jpegli-sys 0.1.0
 

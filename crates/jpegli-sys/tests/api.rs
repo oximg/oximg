@@ -21,10 +21,12 @@ fn rgb() -> Vec<u8> {
         .collect()
 }
 
-/// Encodes `rgb()` at quality 85 with `configure` applied after
-/// jpegli_set_defaults; `rows` overrides the scanline bytes (for
+/// Encodes `rgb()` at quality 85: `before` runs before
+/// jpegli_set_defaults (the setters encode.h orders there), `configure`
+/// after jpegli_set_quality; `rows` overrides the scanline bytes (for
 /// jpegli_set_input_format).
 fn encode_with(
+    before: impl FnOnce(&mut jpegli_compress_struct),
     configure: impl FnOnce(&mut jpegli_compress_struct),
     rows: Option<(Vec<u8>, usize)>,
 ) -> Vec<u8> {
@@ -45,6 +47,7 @@ fn encode_with(
         cinfo.image_height = H as JDIMENSION;
         cinfo.input_components = 3;
         cinfo.in_color_space = J_COLOR_SPACE::JCS_RGB;
+        before(&mut cinfo);
         jpegli_set_defaults(&mut cinfo);
         jpegli_set_quality(&mut cinfo, 85, 0);
         configure(&mut cinfo);
@@ -60,7 +63,11 @@ fn encode_with(
 }
 
 fn encode(configure: impl FnOnce(&mut jpegli_compress_struct)) -> Vec<u8> {
-    encode_with(configure, None)
+    encode_with(|_| {}, configure, None)
+}
+
+fn encode_before(before: impl FnOnce(&mut jpegli_compress_struct)) -> Vec<u8> {
+    encode_with(before, |_| {}, None)
 }
 
 /// Marker segments before the first SOS, then the SOS count.
@@ -161,10 +168,7 @@ fn adaptive_quantization_toggles() {
 #[test]
 fn standard_tables_differ_from_jpeglis() {
     let own = encode(|_| {});
-    let std = encode(|c| unsafe {
-        jpegli_use_standard_quant_tables(c);
-        jpegli_set_quality(c, 85, 0);
-    });
+    let std = encode_before(|c| unsafe { jpegli_use_standard_quant_tables(c) });
     let dqt = |j: &[u8]| {
         markers(j)
             .0
@@ -195,11 +199,7 @@ fn progressive_level_sets_the_scan_script() {
 
 #[test]
 fn xyb_mode_stores_rgb_with_blue_subsampled() {
-    let jpeg = encode(|c| unsafe {
-        jpegli_set_xyb_mode(c);
-        jpegli_default_colorspace(c);
-        jpegli_set_quality(c, 85, 0);
-    });
+    let jpeg = encode_before(|c| unsafe { jpegli_set_xyb_mode(c) });
     let f = sof(&jpeg);
     let comps: Vec<(u8, u8)> = (0..usize::from(f[5]))
         .map(|k| (f[6 + 3 * k], f[7 + 3 * k]))
@@ -210,7 +210,7 @@ fn xyb_mode_stores_rgb_with_blue_subsampled() {
 #[test]
 fn cicp_transfer_function_is_accepted() {
     // 13 is sRGB; the 8-bit input path must still encode.
-    let jpeg = encode(|c| unsafe { jpegli_set_cicp_transfer_function(c, 13) });
+    let jpeg = encode_before(|c| unsafe { jpegli_set_cicp_transfer_function(c, 13) });
     assert_eq!(&jpeg[..2], [0xFF, 0xD8]);
 }
 
@@ -235,6 +235,7 @@ fn float_input_encodes_the_same_frame() {
         .collect();
     let u8_path = encode(|_| {});
     let f32_path = encode_with(
+        |_| {},
         |c| unsafe {
             jpegli_set_input_format(
                 c,

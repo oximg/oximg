@@ -808,8 +808,13 @@ pub enum JpegliEndianness {
 // jpegli's own extensions to the libjpeg API (encode.h, decode.h,
 // types.h). C-unwind like the block above: the setters report bad
 // arguments and states through error_exit, which may panic.
-// jpegli_set_quality / jpegli_set_distance pick their quant tables by
-// the sampling factors in place when they run.
+//
+// Order, per encode.h at c7d342c: jpegli_set_xyb_mode,
+// jpegli_set_cicp_transfer_function and jpegli_use_standard_quant_tables
+// go before jpegli_set_defaults, which reads them. Sampling-factor
+// changes go before jpegli_set_quality / jpegli_set_distance, which pick
+// their quant tables by the sampling in place. The other encoder
+// setters go anywhere before jpegli_start_compress.
 extern "C-unwind" {
     /// Sets the quant tables from a Butteraugli target distance (lower
     /// is higher quality) instead of a quality, with a separate table
@@ -836,13 +841,15 @@ extern "C-unwind" {
     pub fn jpegli_quality_to_distance(quality: ::std::os::raw::c_int) -> f32;
     /// Adaptive quantization; on after jpegli_set_defaults.
     pub fn jpegli_enable_adaptive_quantization(cinfo: &mut jpegli_compress_struct, value: boolean);
-    /// Encodes RGB input in jpegli's XYB colour space: the frame is
+    /// Before jpegli_set_defaults. Encodes RGB input in jpegli's XYB
+    /// colour space: the frame is
     /// stored as RGB components with the blue one subsampled 2x and a
     /// quant table per component. The library writes no ICC profile;
     /// the caller must write XYB's (cjpegli builds it in lib/extras), or
     /// decoders show the raw XYB values.
     pub fn jpegli_set_xyb_mode(cinfo: &mut jpegli_compress_struct);
-    /// The CICP transfer function of the input (for HDR inputs).
+    /// Before jpegli_set_defaults, whose quant tables depend on it. The
+    /// CICP transfer function of the input (for HDR inputs).
     pub fn jpegli_set_cicp_transfer_function(
         cinfo: &mut jpegli_compress_struct,
         code: ::std::os::raw::c_int,
@@ -851,13 +858,15 @@ extern "C-unwind" {
     /// default) one full-spectrum scan, i.e. sequential output; 1 DC,
     /// then AC in two successive-approximation passes; 2 (what
     /// jpegli_simple_progression sets) DC, low AC, then AC in three
-    /// passes. jpegli derives progressive_mode from the script.
+    /// passes. jpegli derives progressive_mode from the script. (encode.h
+    /// says the default is 2; the code sets kDefaultProgressiveLevel 0.)
     pub fn jpegli_set_progressive_level(
         cinfo: &mut jpegli_compress_struct,
         level: ::std::os::raw::c_int,
     );
-    /// Scales the standard (Annex K style) base tables instead of
-    /// jpegli's own when the quality or distance is set.
+    /// Before jpegli_set_defaults. Scales the standard (Annex K) base
+    /// tables instead of jpegli's own when the quality or distance is
+    /// set.
     pub fn jpegli_use_standard_quant_tables(cinfo: &mut jpegli_compress_struct);
     /// The sample type and byte order jpegli_write_scanlines reads:
     /// UINT8 (the default), UINT16 or FLOAT.
