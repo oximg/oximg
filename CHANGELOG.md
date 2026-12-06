@@ -30,6 +30,11 @@ HTTP interface without notice.
   16–25% smaller at equal SSIMULACRA2. The numbers and the bench are in
   `deploy/cloudflare-workers/README.md`.
 
+- **docs.rs front page**: the crate and the `pipeline` module now have
+  their own pages, with the entry points, the per-call overrides in
+  `Params`, and the features. Two broken intra-doc links are fixed, so
+  `cargo doc` passes with `-D warnings`.
+
 ### Changed
 
 - **oximg owns its jpegli binding, built from google/jpegli** (#211).
