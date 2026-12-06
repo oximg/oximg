@@ -1131,7 +1131,8 @@ fn process_reader<R: std::io::BufRead>(
     let reader = std::io::Read::chain(&header[..], reader);
 
     let _active = ActiveGuard::enter();
-    SCRATCH.with(|s| {
+    LAST_SRC_DIMS.set(None);
+    let (out, target) = SCRATCH.with(|s| {
         let s = &mut *s.borrow_mut();
         s.held_source_bytes = held_source_bytes;
         s.reclaim_handed_frame();
@@ -1152,8 +1153,10 @@ fn process_reader<R: std::io::BufRead>(
             #[cfg(not(feature = "avif"))]
             ImageFormat::Avif => anyhow::bail!("AVIF support is not enabled in this build"),
         };
-        Ok((out, target))
-    })
+        Ok::<_, anyhow::Error>((out, target))
+    })?;
+    record_source_ratio(format, &out);
+    Ok((out, target))
 }
 
 /// Streaming variant: decode straight from the file instead of buffering
@@ -2318,7 +2321,92 @@ pub fn decoded_bytes_histogram() -> ([u64; DECODED_BYTES_BOUNDS.len() + 1], u64)
     (counts, DECODED_BYTES_SUM.load(Ordering::Relaxed))
 }
 
+thread_local! {
+    /// The source dimensions the last decode on this thread checked.
+    /// Every decoder passes them through [`check_src_pixels`] before it
+    /// allocates, so this is the one place that sees them for all
+    /// formats. Cleared when a call starts, so a failed probe can never
+    /// count the previous source.
+    static LAST_SRC_DIMS: std::cell::Cell<Option<(usize, usize)>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// Source formats as `/metrics` labels them, indexed by
+/// [`source_format_slot`].
+pub const SOURCE_FORMATS: [&str; 5] = ["jpeg", "png", "webp", "gif", "avif"];
+
+/// Upper bounds of the downscale-ratio buckets (issue #27). The ratio
+/// is the source's long side over the output's long side: 7360x4912
+/// into a 500 box is 14.7. A source that was not resized is 1.
+pub const DOWNSCALE_RATIO_BOUNDS: [f64; 6] = [1.0, 2.0, 4.0, 8.0, 16.0, 32.0];
+
+const RATIO_SLOTS: usize = DOWNSCALE_RATIO_BOUNDS.len() + 1;
+
+static SOURCE_RATIO_BUCKETS: [[std::sync::atomic::AtomicU64; RATIO_SLOTS]; SOURCE_FORMATS.len()] =
+    [const { [const { std::sync::atomic::AtomicU64::new(0) }; RATIO_SLOTS] }; SOURCE_FORMATS.len()];
+/// The summed ratio in thousandths, so a plain atomic can hold it.
+static SOURCE_RATIO_SUM_MILLI: [std::sync::atomic::AtomicU64; SOURCE_FORMATS.len()] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; SOURCE_FORMATS.len()];
+
+fn source_format_slot(format: ImageFormat) -> usize {
+    match format {
+        ImageFormat::Jpeg => 0,
+        ImageFormat::Png => 1,
+        ImageFormat::Webp => 2,
+        ImageFormat::Gif => 3,
+        ImageFormat::Avif => 4,
+    }
+}
+
+/// Count one successful call by source format and downscale ratio.
+/// The output side comes from the encoded header, so the ratio is what
+/// was actually served, whichever decode path produced it. The long
+/// sides are compared, so an EXIF rotation does not change the ratio.
+fn record_source_ratio(format: ImageFormat, out: &[u8]) {
+    let Some((src_w, src_h)) = LAST_SRC_DIMS.take() else {
+        return;
+    };
+    let Ok((_, out_w, out_h)) = probe(out) else {
+        return;
+    };
+    let ratio = downscale_ratio((src_w, src_h), (out_w, out_h));
+    let slot = ratio_slot(ratio);
+    let f = source_format_slot(format);
+    SOURCE_RATIO_BUCKETS[f][slot].fetch_add(1, Ordering::Relaxed);
+    SOURCE_RATIO_SUM_MILLI[f].fetch_add((ratio * 1000.0).round() as u64, Ordering::Relaxed);
+}
+
+/// The source's long side over the output's long side, at least 1.
+/// Long sides, so a 90° EXIF rotation gives the same ratio.
+fn downscale_ratio((src_w, src_h): (usize, usize), (out_w, out_h): (usize, usize)) -> f64 {
+    let out_long = out_w.max(out_h).max(1) as f64;
+    (src_w.max(src_h) as f64 / out_long).max(1.0)
+}
+
+/// The bucket a ratio counts in: the first bound it does not exceed,
+/// else the +Inf slot.
+fn ratio_slot(ratio: f64) -> usize {
+    DOWNSCALE_RATIO_BOUNDS
+        .iter()
+        .position(|b| ratio <= *b)
+        .unwrap_or(DOWNSCALE_RATIO_BOUNDS.len())
+}
+
+/// Per source format, in [`SOURCE_FORMATS`] order: the per-bound
+/// counts including the +Inf slot, and the summed ratio.
+pub fn source_ratio_histogram() -> [([u64; RATIO_SLOTS], f64); SOURCE_FORMATS.len()] {
+    std::array::from_fn(|f| {
+        let mut counts = [0u64; RATIO_SLOTS];
+        for (dst, src) in counts.iter_mut().zip(SOURCE_RATIO_BUCKETS[f].iter()) {
+            *dst = src.load(Ordering::Relaxed);
+        }
+        let sum = SOURCE_RATIO_SUM_MILLI[f].load(Ordering::Relaxed) as f64 / 1000.0;
+        (counts, sum)
+    })
+}
+
 pub(crate) fn check_src_pixels(w: usize, h: usize) -> Result<()> {
+    LAST_SRC_DIMS.set(Some((w, h)));
     let cap = crate::config::config().max_src_pixels;
     let px = (w as u64).saturating_mul(h as u64);
     if px > cap {

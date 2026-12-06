@@ -75,3 +75,10 @@ must match them.
 pipeline calls by [output decision](formats.md#gif-animation-decisions),
 including still fallbacks. Coalesced followers and errors do not increment
 it; the ordinary request counters still count HTTP responses.
+
+It also exposes `oximg_source_downscale_ratio{format}`, a histogram per
+source format (`jpeg|png|webp|gif|avif`). The value is the source's long
+side over the output's long side, so a source that was not resized is 1.
+The ratio is at least 1, and the buckets are `le="1|2|4|8|16|32|+Inf"`.
+Like the GIF counter, it counts successful pipeline runs, not requests:
+coalesced followers and errors do not increment it (#27).

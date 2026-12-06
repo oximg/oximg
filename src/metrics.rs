@@ -182,6 +182,41 @@ impl Metrics {
             );
         }
 
+        // Source format against downscale ratio (#27): whether a
+        // release that changes one decode path touches this traffic is
+        // a query, not a log-scraping job.
+        let _ = writeln!(
+            out,
+            "# HELP oximg_source_downscale_ratio Successful pipeline runs (not coalesced followers) by source format and downscale ratio: source long side over output long side, at least 1."
+        );
+        let _ = writeln!(out, "# TYPE oximg_source_downscale_ratio histogram");
+        for (format, (counts, sum)) in oximg::pipeline::SOURCE_FORMATS
+            .iter()
+            .zip(oximg::pipeline::source_ratio_histogram())
+        {
+            let mut cum = 0u64;
+            for (i, b) in oximg::pipeline::DOWNSCALE_RATIO_BOUNDS.iter().enumerate() {
+                cum += counts[i];
+                let _ = writeln!(
+                    out,
+                    "oximg_source_downscale_ratio_bucket{{format=\"{format}\",le=\"{b}\"}} {cum}"
+                );
+            }
+            cum += counts[oximg::pipeline::DOWNSCALE_RATIO_BOUNDS.len()];
+            let _ = writeln!(
+                out,
+                "oximg_source_downscale_ratio_bucket{{format=\"{format}\",le=\"+Inf\"}} {cum}"
+            );
+            let _ = writeln!(
+                out,
+                "oximg_source_downscale_ratio_sum{{format=\"{format}\"}} {sum}"
+            );
+            let _ = writeln!(
+                out,
+                "oximg_source_downscale_ratio_count{{format=\"{format}\"}} {cum}"
+            );
+        }
+
         let _ = writeln!(
             out,
             "# HELP oximg_requests_total Resize requests by status class and resolved output format."

@@ -2139,6 +2139,49 @@ fn metrics_endpoint_counts_what_happens() {
     assert_eq!(m("oximg_inflight_keys"), 0.0);
 }
 
+/// Source format against downscale ratio (#27). Each successful call
+/// counts once in its format's histogram; a 404 never reaches it.
+#[test]
+fn metrics_count_source_format_and_downscale_ratio() {
+    let s = Server::start(&[("OXIMG_METRICS", "1".into())]);
+    // photo.jpg is 200x150, gray.png is 200x150, anim.gif is 120x90.
+    assert_eq!(s.get("/resize/20/0/photo.jpg").unwrap().0, 200); // 10x
+    assert_eq!(s.get("/resize/100/100/photo.jpg").unwrap().0, 200); // 2x
+    assert_eq!(s.get("/resize/400/400/gray.png").unwrap().0, 200); // 1x
+    assert_eq!(s.get("/resize/50/50/anim.gif").unwrap().0, 200); // 2.4x
+    assert_eq!(s.get("/resize/50/0/photo.webp").unwrap().0, 200); // 4x
+    assert_eq!(s.status_of("/resize/100/100/missing.jpg"), 404);
+
+    let body = String::from_utf8(s.get("/metrics").unwrap().2).unwrap();
+    let m = |p: &str| metric(&body, p);
+    let b = |f: &str, le: &str| {
+        m(&format!(
+            "oximg_source_downscale_ratio_bucket{{format=\"{f}\",le=\"{le}\"}}"
+        ))
+    };
+    assert_eq!(b("jpeg", "1"), 0.0);
+    assert_eq!(b("jpeg", "2"), 1.0);
+    assert_eq!(b("jpeg", "8"), 1.0);
+    assert_eq!(b("jpeg", "16"), 2.0);
+    assert_eq!(b("jpeg", "+Inf"), 2.0);
+    assert_eq!(m("oximg_source_downscale_ratio_sum{format=\"jpeg\"}"), 12.0);
+    assert_eq!(
+        m("oximg_source_downscale_ratio_count{format=\"jpeg\"}"),
+        2.0
+    );
+    assert_eq!(b("png", "1"), 1.0);
+    assert_eq!(b("gif", "2"), 0.0);
+    assert_eq!(b("gif", "4"), 1.0);
+    // Every decoder must report its source size: a format that stops
+    // doing so would silently drop out of this histogram.
+    assert_eq!(b("webp", "2"), 0.0);
+    assert_eq!(b("webp", "4"), 1.0);
+    assert_eq!(
+        m("oximg_source_downscale_ratio_count{format=\"avif\"}"),
+        0.0
+    );
+}
+
 /// OXIMG_WORKERS pins the CPU permit count — the knob for platforms
 /// that present more vCPUs than they allocate (issue #10: Cloud Run
 /// cpu=1 shows 2 CPUs) — and the gauge confirms what took effect.

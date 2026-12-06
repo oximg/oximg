@@ -30,6 +30,13 @@ HTTP interface without notice.
   16–25% smaller at equal SSIMULACRA2. The numbers and the bench are in
   `deploy/cloudflare-workers/README.md`.
 
+- **Source format and downscale ratio on `/metrics`** (#27):
+  `oximg_source_downscale_ratio{format}` is a histogram per source
+  format. The value is the source's long side over the output's long
+  side, in buckets of 1, 2, 4, 8, 16 and 32. An operator can now see
+  how much of their traffic a change to one decode path touches,
+  without rebuilding the table from logs.
+
 ### Changed
 
 - **oximg owns its jpegli binding, built from google/jpegli** (#211).
