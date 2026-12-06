@@ -30,6 +30,22 @@ HTTP interface without notice.
   16–25% smaller at equal SSIMULACRA2. The numbers and the bench are in
   `deploy/cloudflare-workers/README.md`.
 
+- **`s3://` gets keys from the AWS credential chain** ([#11]). Without
+  static keys, oximg now asks, in the AWS SDK order: web identity (EKS
+  IRSA, through STS), the container endpoint (ECS task roles, EKS Pod
+  Identity) and EC2 instance metadata (IMDSv2). Static keys still come
+  first and work as before. Keys from these sources are cached and
+  fetched again five minutes before they expire. When S3 answers
+  `ExpiredToken`, oximg fetches new keys once and tries again. If a
+  refresh fails, the cached keys stay in use until they expire. A
+  credential source that times out answers 504, one that is down 502,
+  and wrong settings 500. Requests to IMDS and the ECS and EKS agents
+  skip `HTTP_PROXY`. Boot prints the source in use. With no keys set,
+  boot now asks IMDS before it stops, so a host off EC2 waits up to two
+  seconds; `AWS_EC2_METADATA_DISABLED=true` skips it. In a container on
+  EC2, IMDS needs a hop limit of 2. The `~/.aws` files, SSO and
+  `credential_process` are not read. No new dependency.
+
 ### Changed
 
 - **oximg owns its jpegli binding, built from google/jpegli** (#211).
@@ -42,6 +58,14 @@ HTTP interface without notice.
   the memory manager did not count. Output is byte-identical. A
   checkout needs `scripts/jpegli-src.sh` (or a recursive submodule
   update) before it builds.
+
+- **On AWS, `s3://` follows a bucket to its region** ([#11]).
+  `AWS_REGION` now means what it means in the AWS SDKs: the default
+  region. ECS and EKS set it to the region they run in, which can differ
+  from the bucket's. When S3 answers 301 with the bucket's region, oximg
+  sends that bucket's requests there and logs it once at boot. Before,
+  boot stopped and asked to check `AWS_REGION`. STS uses `AWS_REGION`. A
+  custom `OXIMG_S3_ENDPOINT` is not affected.
 
 ### Fixed
 
