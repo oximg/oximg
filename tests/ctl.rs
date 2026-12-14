@@ -391,6 +391,42 @@ fn get_maps_error_classes() {
     assert_eq!(v["status"], 200);
 }
 
+/// Crop anchors over HTTP: the anchor rides in the mode word, a wide
+/// source moves only on x, and a word that is not on the list (the
+/// centre, another order) is the positional route's 400. `%3A` is the
+/// same word as `:`.
+/// photo.jpg is 200x150.
+#[test]
+fn get_crop_anchors() {
+    let get = |path: &str| {
+        let (code, v) = run(&["get", path]);
+        assert_eq!(code, 0, "{v}");
+        v
+    };
+    let left = get("/resize/crop:left/100/100/photo.jpg");
+    assert_eq!(left["status"], 200, "{left}");
+    assert_eq!(left["probe"]["width"], 100);
+    assert_eq!(left["probe"]["height"], 100);
+    let top_left = get("/resize/crop:top-left/100/100/photo.jpg");
+    assert_eq!(top_left["sha256"], left["sha256"], "{top_left}");
+    let centre = get("/resize/crop/100/100/photo.jpg");
+    assert_ne!(centre["sha256"], left["sha256"], "{centre}");
+    // encodeURIComponent's spelling of the same word.
+    let encoded = get("/resize/crop%3Aleft/100/100/photo.jpg");
+    assert_eq!(encoded["sha256"], left["sha256"], "{encoded}");
+    for path in [
+        "/resize/crop:center/100/100/photo.jpg",
+        "/resize/crop:left-top/100/100/photo.jpg",
+    ] {
+        // The body is axum's, not ours, so only the status is pinned.
+        let v = get(path);
+        assert_eq!(v["status"], 400, "{v}");
+    }
+    let v = get("/resize/crop:top/100/0/photo.jpg");
+    assert_eq!(v["status"], 400, "{v}");
+    assert_eq!(v["body_text"], "crop:top needs both width and height");
+}
+
 #[test]
 fn get_cross_format_token() {
     let (code, v) = run(&["get", "/resize/100/100/photo.jpg@webp", "--expect", "200"]);

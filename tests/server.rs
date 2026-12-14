@@ -808,6 +808,132 @@ fn resize_modes_by_url() {
     assert_eq!(s.status_of("/resize/crop/9000/100/photo.jpg"), 400);
 }
 
+/// Each word keeps the part it names, on both overflows. The other
+/// anchor tests compare words with each other, so a wrong row in the
+/// table could pass them. This one compares each word with the edge
+/// rows or columns of the single-axis fit, as PNG so no re-encode gets
+/// between them. photo.jpg is 200x150.
+#[test]
+fn crop_anchor_words_keep_the_side_they_name() {
+    let s = Server::start(&[]);
+    let pixels = |path: &str| {
+        let (status, _, body) = s.get(path).unwrap();
+        assert_eq!(status, 200, "{path}");
+        let mut reader = png::Decoder::new(std::io::Cursor::new(body))
+            .read_info()
+            .unwrap();
+        let mut buf = vec![0; reader.output_buffer_size().unwrap()];
+        let info = reader.next_frame(&mut buf).unwrap();
+        buf.truncate(info.buffer_size());
+        let channels = info.color_type.samples();
+        (info.width as usize, info.height as usize, channels, buf)
+    };
+    // Rows y0..y0+h and columns x0..x0+w of an image.
+    let cut = |(w, _, ch, px): &(usize, usize, usize, Vec<u8>), x0, y0, cw, chh| {
+        let mut out = Vec::new();
+        for y in y0..y0 + chh {
+            let row = (y * w + x0) * ch;
+            out.extend_from_slice(&px[row..row + cw * ch]);
+        }
+        out
+    };
+    // In a 100x100 box the fit is 133x100: 33 columns to cut, and only
+    // the horizontal half of a word counts. In a 100x20 box the fit is
+    // 100x75: 55 rows to cut, and only the vertical half counts.
+    let wide = pixels("/resize/0/100/photo.jpg@png");
+    assert_eq!((wide.0, wide.1), (133, 100));
+    let tall = pixels("/resize/100/0/photo.jpg@png");
+    assert_eq!((tall.0, tall.1), (100, 75));
+    for (word, left, top) in [
+        ("crop", 16, 27),
+        ("crop:top", 16, 0),
+        ("crop:bottom", 16, 55),
+        ("crop:left", 0, 27),
+        ("crop:right", 33, 27),
+        ("crop:top-left", 0, 0),
+        ("crop:top-right", 33, 0),
+        ("crop:bottom-left", 0, 55),
+        ("crop:bottom-right", 33, 55),
+    ] {
+        let got = pixels(&format!("/resize/{word}/100/100/photo.jpg@png"));
+        assert_eq!((got.0, got.1), (100, 100), "{word}");
+        assert!(got.3 == cut(&wide, left, 0, 100, 100), "{word} in 100x100");
+        let got = pixels(&format!("/resize/{word}/100/20/photo.jpg@png"));
+        assert_eq!((got.0, got.1), (100, 20), "{word}");
+        assert!(got.3 == cut(&tall, 0, top, 100, 20), "{word} in 100x20");
+    }
+}
+
+/// `/resize/crop:{anchor}/...`: the anchor is part of the fixed word.
+/// The pipeline tests prove the pixels for every anchor
+/// (`crop_equals_single_axis_fit_then_crop`); these pin the words.
+#[test]
+fn crop_anchors_by_url() {
+    let s = Server::start(&[]);
+    let body = |path: &str| {
+        let (status, _, body) = s.get(path).unwrap();
+        assert_eq!(status, 200, "{path}");
+        body
+    };
+    // photo.jpg is wide: a 100x100 crop overflows on x only, so the
+    // vertical half of an anchor changes nothing.
+    let centre = body("/resize/crop/100/100/photo.jpg");
+    let left = body("/resize/crop:left/100/100/photo.jpg");
+    let right = body("/resize/crop:right/100/100/photo.jpg");
+    assert_ne!(left, centre);
+    assert_ne!(right, centre);
+    assert_ne!(left, right);
+    for (path, want) in [
+        ("/resize/crop:top/100/100/photo.jpg", &centre),
+        ("/resize/crop:bottom/100/100/photo.jpg", &centre),
+        ("/resize/crop:top-left/100/100/photo.jpg", &left),
+        ("/resize/crop:bottom-left/100/100/photo.jpg", &left),
+        ("/resize/crop:top-right/100/100/photo.jpg", &right),
+        ("/resize/crop:bottom-right/100/100/photo.jpg", &right),
+    ] {
+        assert_eq!(&body(path), want, "{path}");
+    }
+    // A 100x20 box overflows on y instead.
+    let centre = body("/resize/crop/100/20/photo.jpg");
+    let top = body("/resize/crop:top/100/20/photo.jpg");
+    assert_ne!(top, centre);
+    assert_eq!(body("/resize/crop:top-right/100/20/photo.jpg"), top);
+    assert_ne!(body("/resize/crop:bottom/100/20/photo.jpg"), centre);
+    let (_, w, h) = oximg::pipeline::probe(&top).unwrap();
+    assert_eq!((w, h), (100, 20));
+    // encodeURIComponent turns `:` into `%3A`: either case of it is the
+    // same word, with the same bytes.
+    let top = body("/resize/crop:top/100/20/photo.jpg");
+    for path in [
+        "/resize/crop%3Atop/100/20/photo.jpg",
+        "/resize/crop%3atop/100/20/photo.jpg",
+        "/resize/crop%3Abottom-right/100/20/photo.jpg",
+    ] {
+        let want = if path.contains("bottom") {
+            body("/resize/crop:bottom-right/100/20/photo.jpg")
+        } else {
+            top.clone()
+        };
+        assert_eq!(body(path), want, "{path}");
+    }
+    // Not words: the centre has none, outside does not cut, only one
+    // order and one case, and only `:` or `%3A` between the parts. Each
+    // reaches the positional route as a non-number.
+    for path in [
+        "/resize/crop:center/100/100/photo.jpg",
+        "/resize/crop%3Acenter/100/100/photo.jpg",
+        "/resize/outside:top/100/100/photo.jpg",
+        "/resize/crop:left-top/100/100/photo.jpg",
+        "/resize/crop:TOP/100/100/photo.jpg",
+        "/resize/%63rop:top/100/100/photo.jpg",
+        "/resize/crop:/100/100/photo.jpg",
+    ] {
+        assert_eq!(s.status_of(path), 400, "{path}");
+    }
+    // An anchor is still a mode: both axes or 400.
+    assert_eq!(s.status_of("/resize/crop:top/100/0/photo.jpg"), 400);
+}
+
 /// The mode word is part of the signed path: one signature buys one
 /// mode. Vectors from `oximg-ctl sign`, checked against python hmac.
 #[test]
@@ -839,33 +965,37 @@ fn signed_urls_cover_the_mode() {
         403
     );
     assert_eq!(s.status_of("/resize/crop/100/100/photo.jpg"), 403);
-}
-
-/// The mode is in the singleflight key: a crop and a fit of one file in
-/// flight together must not share a result.
-#[test]
-fn concurrent_requests_in_different_modes_do_not_coalesce() {
-    let s = Server::start(&[]);
-    let paths = [
-        "/resize/100/100/photo.jpg",
-        "/resize/crop/100/100/photo.jpg",
-        "/resize/outside/100/100/photo.jpg",
-    ];
-    let solo: Vec<Vec<u8>> = paths.iter().map(|p| s.get(p).unwrap().2).collect();
-    let together: Vec<(usize, Vec<u8>)> = std::thread::scope(|sc| {
-        (0..12)
-            .map(|i| {
-                let s = &s;
-                sc.spawn(move || (i % 3, s.get(paths[i % 3]).unwrap().2))
-            })
-            .collect::<Vec<_>>()
-            .into_iter()
-            .map(|h| h.join().unwrap())
-            .collect()
-    });
-    for (i, body) in together {
-        assert_eq!(body, solo[i], "{}", paths[i]);
-    }
+    // The anchor is part of the word, so it is signed too: a signature
+    // for one anchor buys neither the centre nor another anchor.
+    let top_left = "2kaX3rqnlWy47jwCsVwSfecCxfDuabg6tA8lPNyrzkk";
+    assert_eq!(
+        s.status_of(&format!(
+            "/{top_left}/resize/crop:top-left/100/100/photo.jpg"
+        )),
+        200
+    );
+    assert_eq!(
+        s.status_of(&format!("/{crop}/resize/crop:top-left/100/100/photo.jpg")),
+        403
+    );
+    assert_eq!(
+        s.status_of(&format!("/{top_left}/resize/crop/100/100/photo.jpg")),
+        403
+    );
+    assert_eq!(
+        s.status_of(&format!(
+            "/{top_left}/resize/crop:top-right/100/100/photo.jpg"
+        )),
+        403
+    );
+    // The signature is over the decoded path, so the one signature
+    // also covers `%3A`, the way it covers `%2F` in the file.
+    assert_eq!(
+        s.status_of(&format!(
+            "/{top_left}/resize/crop%3Atop-left/100/100/photo.jpg"
+        )),
+        200
+    );
 }
 
 #[test]
@@ -1525,6 +1655,41 @@ fn singleflight_coalesces_to_one_origin_fetch() {
         statuses.iter().all(|&st| st == 502),
         "shared 502s: {statuses:?}"
     );
+
+    // The mode, anchor included, is part of the key: five shapes of one
+    // file fired together make one flight each. Only the fetch count
+    // and the slow origin prove it: without them the requests may not
+    // overlap, and a key without the mode passes.
+    let paths = [
+        "/resize/120/120/photo.jpg",
+        "/resize/outside/120/120/photo.jpg",
+        "/resize/crop/120/120/photo.jpg",
+        "/resize/crop:left/120/120/photo.jpg",
+        "/resize/crop:right/120/120/photo.jpg",
+    ];
+    let bodies: Vec<(usize, Vec<u8>)> = std::thread::scope(|sc| {
+        (0..3 * paths.len())
+            .map(|i| {
+                let s = &s;
+                let i = i % paths.len();
+                sc.spawn(move || (i, s.get(paths[i]).unwrap().2))
+            })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|h| h.join().unwrap())
+            .collect()
+    });
+    assert_eq!(
+        fetches.load(Ordering::SeqCst),
+        2 + paths.len(),
+        "one flight per mode and anchor"
+    );
+    // Same path, same bytes; another path, other bytes.
+    for (i, a) in &bodies {
+        for (j, b) in &bodies {
+            assert_eq!(i == j, a == b, "{} and {}", paths[*i], paths[*j]);
+        }
+    }
 }
 
 #[test]

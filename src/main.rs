@@ -19,7 +19,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use tokio::sync::{Semaphore, watch};
 
-use oximg::pipeline::{CropAnchor, ImageFormat, ResizeMode};
+use oximg::pipeline::{Align, CropAnchor, ImageFormat, ResizeMode};
 
 // The format is the one *resolved* before keying (explicit @fmt token,
 // else Accept negotiation, else None = source format), never the raw
@@ -492,19 +492,36 @@ async fn async_main(workers: usize, fetch_limit: usize) -> anyhow::Result<()> {
     // `/resize/{mode}/...` parameter instead would read
     // /resize/300/200/a/b.jpg two ways. The mode is part of the signed
     // path, so a signature for /resize/300/300/x.jpg does not authorize
-    // /resize/crop/300/300/x.jpg.
+    // /resize/crop/300/300/x.jpg. matchit treats only `{}` as special,
+    // so `crop:top` is one fixed word too.
+    //
+    // The router matches the raw path, but signatures are over the
+    // decoded one, and encodeURIComponent turns `:` into `%3A`. So a
+    // word with `:` also gets routes spelled with `%3A` and `%3a` (the
+    // router does not fold hex case; curl does, so test with another
+    // client), and every spelling hands the decoded word to the handler.
     for (word, mode) in MODE_WORDS {
-        router = router
-            .route(
-                &format!("/resize/{word}/{{w}}/{{h}}/{{*file}}"),
-                get(move |app, path, accept| handle_resize_mode(app, path, accept, mode))
+        let encoded = ["%3A", "%3a"]
+            .into_iter()
+            .filter(|_| word.contains(':'))
+            .map(|e| word.replace(':', e));
+        for spelling in std::iter::once(word.to_string()).chain(encoded) {
+            router = router
+                .route(
+                    &format!("/resize/{spelling}/{{w}}/{{h}}/{{*file}}"),
+                    get(move |app, path, accept| {
+                        handle_resize_mode(app, path, accept, mode, Some(word))
+                    })
                     .options(handle_preflight),
-            )
-            .route(
-                &format!("/{{sig}}/resize/{word}/{{w}}/{{h}}/{{*file}}"),
-                get(move |app, path, accept| handle_signed_resize_mode(app, path, accept, mode))
+                )
+                .route(
+                    &format!("/{{sig}}/resize/{spelling}/{{w}}/{{h}}/{{*file}}"),
+                    get(move |app, path, accept| {
+                        handle_signed_resize_mode(app, path, accept, mode, Some(word))
+                    })
                     .options(handle_preflight),
-            );
+                );
+        }
     }
     if let Some(prefix) = app.options_prefix.as_deref() {
         eprintln!("oximg: options route enabled at {prefix}/{{options}}/{{file}}");
@@ -755,6 +772,7 @@ async fn handle_signed_resize(
         Path((sig, w, h, file)),
         accept,
         ResizeMode::Inside,
+        None,
     )
     .await
 }
@@ -764,7 +782,14 @@ async fn handle_resize(
     Path((w, h, file)): Path<(u32, u32, String)>,
     accept: AcceptHeader,
 ) -> Result<impl IntoResponse, (StatusCode, String)> {
-    handle_resize_mode(State(app), Path((w, h, file)), accept, ResizeMode::Inside).await
+    handle_resize_mode(
+        State(app),
+        Path((w, h, file)),
+        accept,
+        ResizeMode::Inside,
+        None,
+    )
+    .await
 }
 
 /// The options route (OXIMG_OPTIONS_PREFIX): Cloudflare Images-style
@@ -824,6 +849,7 @@ async fn serve_options(
         w: parsed.width,
         h: parsed.height,
         mode: ResizeMode::Inside,
+        word: None,
         file,
         quality: parsed.quality,
         spec: FormatSpec::Explicit(parsed.format),
@@ -951,6 +977,8 @@ struct ResizeTask {
     w: u32,
     h: u32,
     mode: ResizeMode,
+    /// The mode word as the URL spelled it; `None` with no word.
+    word: Option<&'static str>,
     file: String,
     quality: Option<u8>,
     spec: FormatSpec,
@@ -959,29 +987,43 @@ struct ResizeTask {
     path: String,
 }
 
+const fn crop(x: Align, y: Align) -> ResizeMode {
+    ResizeMode::Crop(CropAnchor::new(x, y))
+}
+
 /// The URL word for each resize mode other than the default.
 /// `/resize/{word}/{w}/{h}/{file}` asks for that mode; a URL with no
-/// word is [`ResizeMode::Inside`].
-const MODE_WORDS: [(&str, ResizeMode); 2] = [
-    ("crop", ResizeMode::Crop(CropAnchor::CENTER)),
-    ("outside", ResizeMode::Outside),
-];
+/// word is [`ResizeMode::Inside`]. A crop anchor follows the mode
+/// after `:`, in CSS's edge names. A corner is one spelling, vertical
+/// first (`top-left`); CSS accepts both orders, and this list may add
+/// the other one later. The centre has no word of its own: plain
+/// `crop` is it, as plain `/resize/` is inside.
+const MODE_WORDS: [(&str, ResizeMode); 10] = {
+    use Align::{Center as C, End as E, Start as S};
+    [
+        ("crop", crop(C, C)),
+        ("crop:top", crop(C, S)),
+        ("crop:bottom", crop(C, E)),
+        ("crop:left", crop(S, C)),
+        ("crop:right", crop(E, C)),
+        ("crop:top-left", crop(S, S)),
+        ("crop:top-right", crop(E, S)),
+        ("crop:bottom-left", crop(S, E)),
+        ("crop:bottom-right", crop(E, E)),
+        ("outside", ResizeMode::Outside),
+    ]
+};
 
 /// The positional path for a request: the signed material on the signed
-/// routes, and the display path in logs.
-fn positional_path(mode: ResizeMode, w: u32, h: u32, file: &str) -> String {
-    match mode_word(mode) {
+/// routes, and the display path in logs. It carries the word the URL
+/// used, decoded, not one looked up from the mode, so that two words for
+/// one mode (a later `crop:left-top`, say) each verify against what the
+/// client signed.
+fn positional_path(word: Option<&str>, w: u32, h: u32, file: &str) -> String {
+    match word {
         Some(word) => format!("/resize/{word}/{w}/{h}/{file}"),
         None => format!("/resize/{w}/{h}/{file}"),
     }
-}
-
-/// The URL word for `mode`; `None` for the default.
-fn mode_word(mode: ResizeMode) -> Option<&'static str> {
-    MODE_WORDS
-        .iter()
-        .find(|(_, m)| *m == mode)
-        .map(|(word, _)| *word)
 }
 
 async fn handle_signed_resize_mode(
@@ -989,6 +1031,7 @@ async fn handle_signed_resize_mode(
     Path((sig, w, h, file)): Path<(String, u32, u32, String)>,
     accept: AcceptHeader,
     mode: ResizeMode,
+    word: Option<&'static str>,
 ) -> Result<impl IntoResponse, (StatusCode, String)> {
     let Some(signing) = app.signing.as_ref() else {
         metrics::METRICS.record_request(404, metrics::FormatLabel::Unresolved);
@@ -999,11 +1042,11 @@ async fn handle_signed_resize_mode(
     // authorize photo.jpg@avif and its heavier encode. The capture spans
     // path separators; the canonical form clients must sign is the
     // percent-DECODED multi-segment path. The mode word is part of it.
-    if !signing.verify(&sig, &positional_path(mode, w, h, &file)) {
+    if !signing.verify(&sig, &positional_path(word, w, h, &file)) {
         metrics::METRICS.record_request(403, metrics::FormatLabel::Unresolved);
         return Err((StatusCode::FORBIDDEN, "invalid signature".into()));
     }
-    serve_resize(app, mode, w, h, file, accept).await
+    serve_resize(app, mode, word, w, h, file, accept).await
 }
 
 async fn handle_resize_mode(
@@ -1011,12 +1054,13 @@ async fn handle_resize_mode(
     Path((w, h, file)): Path<(u32, u32, String)>,
     accept: AcceptHeader,
     mode: ResizeMode,
+    word: Option<&'static str>,
 ) -> Result<impl IntoResponse, (StatusCode, String)> {
     if app.signing.is_some() {
         metrics::METRICS.record_request(403, metrics::FormatLabel::Unresolved);
         return Err((StatusCode::FORBIDDEN, "signature required".into()));
     }
-    serve_resize(app, mode, w, h, file, accept).await
+    serve_resize(app, mode, word, w, h, file, accept).await
 }
 
 /// The positional route: /resize/[{mode}/]{w}/{h}/{file}. Thin adapter
@@ -1024,16 +1068,18 @@ async fn handle_resize_mode(
 async fn serve_resize(
     app: App,
     mode: ResizeMode,
+    word: Option<&'static str>,
     w: u32,
     h: u32,
     file: String,
     accept: AcceptHeader,
 ) -> Result<Response, (StatusCode, String)> {
-    let path = positional_path(mode, w, h, &file);
+    let path = positional_path(word, w, h, &file);
     let task = ResizeTask {
         w,
         h,
         mode,
+        word,
         file,
         quality: None,
         spec: FormatSpec::FromSuffix,
@@ -1084,6 +1130,7 @@ async fn serve_resize_inner(
         w,
         h,
         mode,
+        word,
         file,
         quality,
         spec,
@@ -1104,7 +1151,7 @@ async fn serve_resize_inner(
     // A mode is a shape, and a free axis leaves no shape to cover. The
     // library treats it as a plain fit; over a URL that is more likely
     // a missing value, so refuse it.
-    if let Some(word) = mode_word(mode)
+    if let Some(word) = word
         && (w == 0 || h == 0)
     {
         return Err((

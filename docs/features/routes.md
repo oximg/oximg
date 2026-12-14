@@ -30,7 +30,7 @@ A URL without a word is the fit above. There is no `inside` word.
 
 | Word | Output |
 |---|---|
-| `crop` | Cover the box, then crop the centre to the box's shape. A source smaller than the box is only cut to the box's shape. |
+| `crop` | Cover the box, then crop the centre to the box's shape. A source smaller than the box is only cut to the box's shape. `crop:{anchor}` keeps another part (below). |
 | `outside` | Cover the box and keep the whole image. One side matches the box, the other is longer, up to 8192 px. A source smaller than the box keeps its size. |
 
 - No mode enlarges.
@@ -48,6 +48,40 @@ oximg-ctl get /resize/crop/100/100/photo.jpg      # 200×150 source → 100×100
 oximg-ctl get /resize/crop/300/300/photo.jpg      # → 150×150, never enlarges
 oximg-ctl get /resize/outside/100/100/photo.jpg   # → 133×100
 oximg-ctl get /resize/crop/100/0/photo.jpg --expect 400
+```
+
+### Crop anchors
+
+`crop:{anchor}` keeps another part of the image instead of the
+centre. The anchor is part of the fixed word.
+
+| Word | Keeps |
+|---|---|
+| `crop:top`, `crop:bottom` | the top or bottom edge |
+| `crop:left`, `crop:right` | the left or right edge |
+| `crop:top-left`, `crop:top-right`, `crop:bottom-left`, `crop:bottom-right` | that corner |
+
+- The image overflows the box on one axis only, so only that axis
+  moves the crop. On a wide image `crop:top-left` gives the same bytes
+  as `crop:left`, and `crop:top` gives the same bytes as `crop`.
+- `%3A` (or `%3a`) is the same as `:`, because
+  `encodeURIComponent("crop:top")` gives `crop%3Atop`. Both spellings
+  return the same bytes.
+- The mode words are `crop`, `outside` and the eight above, and
+  nothing else. Any other word is not a mode and gets the 400 above:
+  `crop:center` (plain `crop` is the centre), `outside:top` (outside
+  does not crop), and `crop:left-top` (the vertical word comes first).
+- The anchor is signed with the word: a signature for
+  `/resize/crop:top/…` does not authorize `/resize/crop/…` or
+  `/resize/crop:bottom/…`. As for any path, the signature is over the
+  decoded form, so it also covers `/resize/crop%3Atop/…`.
+
+```sh
+oximg-ctl get /resize/crop:left/100/100/photo.jpg     # 100×100, left edge
+oximg-ctl get /resize/crop%3Aleft/100/100/photo.jpg   # the same bytes
+oximg-ctl get /resize/crop:top/100/20/photo.jpg       # 100×20, top edge
+oximg-ctl get /resize/crop:center/100/100/photo.jpg --expect 400
+oximg-ctl get /resize/crop:top/100/0/photo.jpg --expect 400
 ```
 
 ## Options (Cloudflare Images grammar)
