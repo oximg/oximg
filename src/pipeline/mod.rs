@@ -76,7 +76,7 @@ pub enum ResizeMode {
     /// side matches the box and the other is longer. This is the
     /// frame before the crop, for a page that crops on its own. A
     /// source smaller than the box comes back at its own size. The
-    /// longer side stops at [`OUTSIDE_MAX_SIDE`].
+    /// longer side stops at 8192 px.
     Outside,
 }
 
@@ -286,7 +286,7 @@ fn clamp_to_format(mut p: Resolved, target: ImageFormat) -> Resolved {
 /// per-axis limit of the HTTP route. With it, an outside request never
 /// asks for a larger output than `/resize/8192/8192/...` already can,
 /// so the mode adds no new maximum encode cost.
-pub const OUTSIDE_MAX_SIDE: u32 = 8192;
+pub(crate) const OUTSIDE_MAX_SIDE: u32 = 8192;
 
 /// The resize target for a source of `src_w` x `src_h` (displayed
 /// orientation) under this request. Every path asks here rather than
