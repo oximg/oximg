@@ -41,6 +41,9 @@ pub fn print_help() {
                                 Never enlarges: a smaller source is only\n                             \
                                 cropped to the box's shape. Needs both\n                             \
                                 axes: a 0 axis is a usage error\n          \
+             --crop=ANCHOR      As --crop, keeping another part: top,\n                             \
+                                bottom, left, right, top-left, top-right,\n                             \
+                                bottom-left or bottom-right\n          \
              --outside          Cover the box and keep the whole image:\n                             \
                                 one side matches the box, the other is\n                             \
                                 longer, up to 8192 px. Never enlarges.\n                             \
@@ -85,7 +88,7 @@ fn usage_error(msg: &str) -> ! {
 }
 
 const RESIZE_USAGE: &str = "usage: oximg resize <in> <max_w> <max_h> <out> [-q N] [-f fmt] \
-     [--preset P] [--icc keep|strip] [--[no-]auto-rotate] [--crop|--outside]";
+     [--preset P] [--icc keep|strip] [--[no-]auto-rotate] [--crop[=ANCHOR]|--outside]";
 
 /// `--icc keep|strip`, shared by resize and strip: `Some(true)` keeps.
 fn icc_flag(it: &mut std::slice::Iter<'_, String>) -> Option<bool> {
@@ -162,14 +165,25 @@ pub fn resize(args: &[String]) -> anyhow::Result<()> {
             "--icc" => icc = icc_flag(&mut it),
             "--auto-rotate" => auto_rotate = Some(true),
             "--no-auto-rotate" => auto_rotate = Some(false),
-            "--crop" | "--outside" => {
-                let mode = if arg == "--crop" {
-                    ResizeMode::Crop(CropAnchor::CENTER)
-                } else {
-                    ResizeMode::Outside
+            flag if flag == "--crop" || flag == "--outside" || flag.starts_with("--crop=") => {
+                let mode = match flag.strip_prefix("--crop=") {
+                    // The anchor names are the route's: `--crop=top-left`
+                    // is `/resize/crop:top-left/`, from the same table.
+                    Some(anchor) => crate::MODE_WORDS
+                        .iter()
+                        .find(|(word, _)| word.strip_prefix("crop:") == Some(anchor))
+                        .map(|&(_, mode)| mode)
+                        .unwrap_or_else(|| {
+                            usage_error(&format!(
+                                "unknown --crop anchor {anchor:?} (top|bottom|left|right|\
+                                 top-left|top-right|bottom-left|bottom-right)"
+                            ))
+                        }),
+                    None if flag == "--crop" => ResizeMode::Crop(CropAnchor::CENTER),
+                    None => ResizeMode::Outside,
                 };
                 if resize_mode != ResizeMode::Inside && resize_mode != mode {
-                    usage_error("--crop and --outside cannot be combined");
+                    usage_error("--crop, --crop=ANCHOR and --outside cannot be combined");
                 }
                 resize_mode = mode;
             }

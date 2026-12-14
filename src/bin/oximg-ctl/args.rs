@@ -56,7 +56,7 @@ pub struct ResizeArgs {
     pub icc: Option<String>,
     /// `Some(false)` is `--no-auto-rotate`, `Some(true)` `--auto-rotate`.
     pub auto_rotate: Option<bool>,
-    /// `--crop` / `--outside` in the order given, passed through
+    /// `--crop`, `--crop=ANCHOR` / `--outside` in the order given, passed through
     /// unvalidated: the CLI's refusal of a pair, or of a 0 axis, is part
     /// of what gets proved.
     pub modes: Vec<String>,
@@ -369,7 +369,9 @@ fn parse_resize(args: &[String]) -> Result<ResizeArgs, CtlError> {
             }
             "--auto-rotate" => auto_rotate = Some(true),
             "--no-auto-rotate" => auto_rotate = Some(false),
-            "--crop" | "--outside" => modes.push(a.clone()),
+            m if m == "--crop" || m == "--outside" || m.starts_with("--crop=") => {
+                modes.push(a.clone())
+            }
             "-f" | "--format" => {
                 format = Some(
                     it.next()
@@ -400,7 +402,7 @@ fn parse_resize(args: &[String]) -> Result<ResizeArgs, CtlError> {
     let [input, w, h] = positional.as_slice() else {
         return Err(CtlError::usage(
             "usage: oximg-ctl resize <in> <max_w> <max_h> [--out PATH] [-f fmt] [-q N] \
-             [--preset P] [--icc keep|strip] [--[no-]auto-rotate] [--crop|--outside]",
+             [--preset P] [--icc keep|strip] [--[no-]auto-rotate] [--crop[=ANCHOR]|--outside]",
         ));
     };
     Ok(ResizeArgs {

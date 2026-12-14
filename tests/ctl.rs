@@ -2290,4 +2290,26 @@ fn resize_modes_pass_through() {
     let (code, v) = run(&["resize", &fixture("photo.jpg"), "100", "0", "--crop"]);
     assert_eq!(code, 2, "{v}");
     assert!(v["error"].as_str().unwrap().contains("need both"), "{v}");
+    // An anchor: the CLI and the route make the same bytes from one
+    // table of names.
+    let (code, cli) = run(&["resize", &fixture("photo.jpg"), "100", "100", "--crop=left"]);
+    assert_eq!(code, 0, "{cli}");
+    let (code, http) = run(&["get", "/resize/crop:left/100/100/photo.jpg"]);
+    assert_eq!(code, 0, "{http}");
+    assert_eq!(cli["sha256"], http["sha256"], "{cli} {http}");
+    let (code, v) = run(&[
+        "resize",
+        &fixture("photo.jpg"),
+        "100",
+        "100",
+        "--crop=centre",
+    ]);
+    assert_eq!(code, 2, "{v}");
+    assert!(
+        v["error"]
+            .as_str()
+            .unwrap()
+            .contains("unknown --crop anchor"),
+        "{v}"
+    );
 }

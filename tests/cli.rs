@@ -1139,29 +1139,113 @@ fn resize_outside_keeps_the_whole_image() {
     }
 }
 
+/// `--crop=ANCHOR` keeps the side it names. photo.jpg is 200x150, so a
+/// 100x100 crop cuts the 133x100 fit: `left` must be its first 100
+/// columns and `right` its last 100, pixel for pixel (PNG, so no
+/// re-encode gets between them). `top-left` on this wide frame is
+/// `left`.
+#[test]
+fn resize_crop_anchor_keeps_the_side_it_names() {
+    let run = |args: &[&str]| {
+        let out = tmp("crop-anchor-out.png");
+        let output = bin()
+            .arg("resize")
+            .arg(fixture("photo.jpg"))
+            .args(&args[..2])
+            .arg(&out)
+            .args(&args[2..])
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert!(output.status.success(), "{args:?}: {stderr}");
+        let bytes = std::fs::read(&out).unwrap();
+        std::fs::remove_file(&out).ok();
+        let mut reader = png::Decoder::new(std::io::Cursor::new(bytes))
+            .read_info()
+            .unwrap();
+        let mut buf = vec![0; reader.output_buffer_size().unwrap()];
+        let info = reader.next_frame(&mut buf).unwrap();
+        buf.truncate(info.buffer_size());
+        let ch = info.color_type.samples();
+        (info.width as usize, info.height as usize, ch, buf)
+    };
+    let (fw, fh, ch, fit) = run(&["0", "100"]);
+    assert_eq!((fw, fh), (133, 100));
+    let cols = |x0: usize| {
+        let mut out = Vec::new();
+        for y in 0..100 {
+            let row = (y * fw + x0) * ch;
+            out.extend_from_slice(&fit[row..row + 100 * ch]);
+        }
+        out
+    };
+    for (flag, x0) in [("--crop=left", 0), ("--crop", 16), ("--crop=right", 33)] {
+        let (w, h, _, px) = run(&["100", "100", flag]);
+        assert_eq!((w, h), (100, 100), "{flag}");
+        assert!(px == cols(x0), "{flag}");
+    }
+    assert!(run(&["100", "100", "--crop=top-left"]).3 == cols(0));
+}
+
+/// An anchor the route does not know is a usage error, with the list.
+#[test]
+fn resize_rejects_an_unknown_crop_anchor() {
+    for flag in ["--crop=center", "--crop=left-top", "--crop=", "--crop=TOP"] {
+        let out = tmp("crop-bad-anchor-out.png");
+        let output = bin()
+            .arg("resize")
+            .arg(fixture("photo.jpg"))
+            .args(["100", "100"])
+            .arg(&out)
+            .arg(flag)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2), "{flag}");
+        assert!(!out.exists());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("unknown --crop anchor"), "{flag}: {stderr}");
+        assert!(stderr.contains("top-left"), "{flag}: {stderr}");
+    }
+}
+
 /// `--crop` and `--outside` ask for different shapes; together they are
-/// a usage error, not "the last one wins".
+/// a usage error, not "the last one wins". So are two
+/// different anchors.
 #[test]
 fn resize_rejects_crop_with_outside() {
-    let out = tmp("crop-outside-out.png");
-    let output = bin()
-        .arg("resize")
-        .arg(fixture("photo.jpg"))
-        .args(["100", "100"])
-        .arg(&out)
-        .args(["--crop", "--outside"])
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(2));
-    assert!(!out.exists());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("cannot be combined"));
+    for flags in [
+        ["--crop", "--outside"],
+        ["--crop=top", "--outside"],
+        ["--crop=top", "--crop=left"],
+        ["--crop", "--crop=left"],
+    ] {
+        let out = tmp("crop-outside-out.png");
+        let output = bin()
+            .arg("resize")
+            .arg(fixture("photo.jpg"))
+            .args(["100", "100"])
+            .arg(&out)
+            .args(flags)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2), "{flags:?}");
+        assert!(!out.exists());
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("cannot be combined"),
+            "{flags:?}"
+        );
+    }
 }
 
 /// A mode is a shape, and a free axis leaves none: `--crop` or
 /// `--outside` with a 0 axis is a usage error, not a plain fit.
 #[test]
 fn resize_rejects_a_mode_with_a_free_axis() {
-    for (w, h, flag) in [("100", "0", "--crop"), ("0", "100", "--outside")] {
+    for (w, h, flag) in [
+        ("100", "0", "--crop"),
+        ("0", "100", "--outside"),
+        ("100", "0", "--crop=top"),
+    ] {
         let out = tmp("mode-free-axis-out.png");
         let output = bin()
             .arg("resize")
