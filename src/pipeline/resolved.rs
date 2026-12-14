@@ -6,7 +6,7 @@
 //! knob spread across three files. Config-only knobs (no per-call
 //! tier) keep their direct `config()` reads — see the struct doc.
 
-use super::{Encoder, Params, PngEffort, ResizeMode};
+use super::{CropAnchor, Encoder, Params, PngEffort, ResizeMode};
 use crate::config::Config;
 
 /// AVIF encode knobs, resolved as a group because the alpha default
@@ -131,10 +131,14 @@ impl Resolved {
         (self.resize_mode != ResizeMode::Inside).then_some((self.max_width, self.max_height))
     }
 
-    /// The box that a crop request cuts to. Only crop cuts, so only crop
-    /// has to stay off the paths that encode without `encode_output`.
-    pub(crate) fn crop_box(&self) -> Option<(u32, u32)> {
-        (self.resize_mode == ResizeMode::Crop).then_some((self.max_width, self.max_height))
+    /// The box that a crop request cuts to, and where in the frame.
+    /// Only crop cuts, so only crop has to stay off the paths that
+    /// encode without `encode_output`.
+    pub(crate) fn crop_box(&self) -> Option<(u32, u32, CropAnchor)> {
+        match self.resize_mode {
+            ResizeMode::Crop(anchor) => Some((self.max_width, self.max_height, anchor)),
+            _ => None,
+        }
     }
 
     /// The one knob that cannot flatten at resolve time: with no

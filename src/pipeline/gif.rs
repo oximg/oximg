@@ -484,11 +484,11 @@ pub(super) fn try_animated<E: AnimationSink>(
     // decision ahead of the first decoded pixel.
     let encoded = scan.frames.div_ceil(step);
     // Crop resizes every frame to the covering size, then crops the
-    // same centred rectangle out of each, exactly as a still. The
+    // same anchored rectangle out of each, exactly as a still. The
     // encoder and its budgets see only the cropped frame.
     let (rw, rh) = target_dims(cw, ch, p);
     let (out_w, out_h, left, top) = match p.crop_box() {
-        Some((bw, bh)) => crop_rect(rw, rh, bw, bh),
+        Some((bw, bh, anchor)) => crop_rect(rw, rh, bw, bh, anchor),
         None => (rw, rh, 0, 0),
     };
     let cropped = (out_w, out_h) != (rw, rh);
@@ -976,22 +976,26 @@ mod crop_tests {
                 (u32::MAX, bh)
             };
             let fit = encoder_input(&src, axis.0, axis.1, ResizeMode::Inside);
-            let got = encoder_input(&src, bw, bh, ResizeMode::Crop);
             let (iw, ih) = fit.size;
-            let (cw, ch, left, top) = crate::pipeline::tests::reference_crop(iw, ih, bw, bh);
-            assert_eq!(got.size, (cw, ch), "{bw}x{bh}: size");
-            assert_eq!(got.loop_count, fit.loop_count, "{bw}x{bh}: loop");
-            assert_eq!(got.end, fit.end, "{bw}x{bh}: total time");
-            assert!(got.end.is_some());
-            assert_eq!(got.frames.len(), fit.frames.len(), "{bw}x{bh}: frames");
-            for ((gts, gpx), (fts, fpx)) in got.frames.iter().zip(&fit.frames) {
-                assert_eq!(gts, fts, "{bw}x{bh}: timestamp");
-                let mut want = Vec::with_capacity(cw * ch * 4);
-                for y in top..top + ch {
-                    let row = (y * iw + left) * 4;
-                    want.extend_from_slice(&fpx[row..row + cw * 4]);
+            for anchor in crate::pipeline::tests::ANCHORS {
+                let got = encoder_input(&src, bw, bh, ResizeMode::Crop(anchor));
+                let (cw, ch, left, top) =
+                    crate::pipeline::tests::reference_crop(iw, ih, bw, bh, anchor);
+                let at = format!("{bw}x{bh} {anchor:?}");
+                assert_eq!(got.size, (cw, ch), "{at}: size");
+                assert_eq!(got.loop_count, fit.loop_count, "{at}: loop");
+                assert_eq!(got.end, fit.end, "{at}: total time");
+                assert!(got.end.is_some());
+                assert_eq!(got.frames.len(), fit.frames.len(), "{at}: frames");
+                for ((gts, gpx), (fts, fpx)) in got.frames.iter().zip(&fit.frames) {
+                    assert_eq!(gts, fts, "{at}: timestamp");
+                    let mut want = Vec::with_capacity(cw * ch * 4);
+                    for y in top..top + ch {
+                        let row = (y * iw + left) * 4;
+                        want.extend_from_slice(&fpx[row..row + cw * 4]);
+                    }
+                    assert!(*gpx == want, "{at} at {gts} ms: pixels differ");
                 }
-                assert!(*gpx == want, "{bw}x{bh} at {gts} ms: pixels differ");
             }
         }
     }

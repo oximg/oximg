@@ -2027,7 +2027,7 @@ fn crop_reaches_every_output_format_from_an_oriented_jpeg() {
                     max_width: bw,
                     max_height: bh,
                     output: Some(target),
-                    resize_mode: ResizeMode::Crop,
+                    resize_mode: ResizeMode::Crop(CropAnchor::CENTER),
                     ..Params::default()
                 },
             )
@@ -3514,8 +3514,14 @@ fn a_capped_png_attempt_never_panics() {
 /// written apart from `crop_rect` so a mistake there cannot pass on
 /// both sides: scale the box by the largest factor up to 1 that fits it
 /// in the `w` x `h` frame, round each side half up in integers, and
-/// centre it with the offsets rounded down.
-pub(crate) fn reference_crop(w: usize, h: usize, bw: u32, bh: u32) -> (usize, usize, usize, usize) {
+/// place it as `anchor` says, the centre rounded down.
+pub(crate) fn reference_crop(
+    w: usize,
+    h: usize,
+    bw: u32,
+    bh: u32,
+    anchor: CropAnchor,
+) -> (usize, usize, usize, usize) {
     let (bw, bh) = (bw as u64, bh as u64);
     let (w64, h64) = (w as u64, h as u64);
     // Scale factor as a fraction num/den, the smallest of 1, w/bw, h/bh.
@@ -3528,11 +3534,38 @@ pub(crate) fn reference_crop(w: usize, h: usize, bw: u32, bh: u32) -> (usize, us
     }
     let side = |b: u64| ((b * num * 2 + den) / (2 * den)).max(1) as usize;
     let (cw, ch) = (side(bw).min(w), side(bh).min(h));
-    (cw, ch, (w - cw) / 2, (h - ch) / 2)
+    let left = match anchor.x() {
+        Align::Start => 0,
+        Align::Center => (w - cw) / 2,
+        Align::End => w - cw,
+    };
+    let top = match anchor.y() {
+        Align::Start => 0,
+        Align::Center => (h - ch) / 2,
+        Align::End => h - ch,
+    };
+    (cw, ch, left, top)
 }
+
+/// Every anchor the URL can name, plus the centre.
+pub(crate) const ANCHORS: [CropAnchor; 9] = {
+    use Align::{Center as C, End as E, Start as S};
+    [
+        CropAnchor::new(C, C),
+        CropAnchor::new(C, S),
+        CropAnchor::new(C, E),
+        CropAnchor::new(S, C),
+        CropAnchor::new(E, C),
+        CropAnchor::new(S, S),
+        CropAnchor::new(E, S),
+        CropAnchor::new(S, E),
+        CropAnchor::new(E, E),
+    ]
+};
 
 #[test]
 fn crop_rect_keeps_the_box_shape_and_never_enlarges() {
+    let crop_rect = |w, h, bw, bh| crop_rect(w, h, bw, bh, CropAnchor::CENTER);
     // Large enough: exactly the box, centred, odd margin to the right.
     assert_eq!(crop_rect(750, 500, 500, 500), (500, 500, 125, 0));
     assert_eq!(crop_rect(451, 300, 300, 300), (300, 300, 75, 0));
@@ -3543,23 +3576,47 @@ fn crop_rect_keeps_the_box_shape_and_never_enlarges() {
     assert_eq!(crop_rect(300, 200, 500, 500), (200, 200, 50, 0));
     assert_eq!(crop_rect(5, 7, 300, 200), (5, 3, 0, 2));
     assert_eq!(crop_rect(1001, 667, 2000, 300), (1001, 150, 0, 258));
+}
+
+#[test]
+fn crop_rect_moves_only_on_the_axis_that_overflows() {
+    use Align::{Center as C, End as E, Start as S};
+    let at = |x, y, w, h| crop_rect(w, h, 500, 500, CropAnchor::new(x, y));
+    // A wide frame overflows on x: y's alignment changes nothing.
+    assert_eq!(at(S, C, 751, 500), (500, 500, 0, 0));
+    assert_eq!(at(E, C, 751, 500), (500, 500, 251, 0));
+    assert_eq!(at(S, S, 751, 500), at(S, C, 751, 500));
+    assert_eq!(at(C, E, 751, 500), at(C, C, 751, 500));
+    // A tall frame overflows on y.
+    assert_eq!(at(C, S, 500, 751), (500, 500, 0, 0));
+    assert_eq!(at(C, E, 500, 751), (500, 500, 0, 251));
+    assert_eq!(at(E, E, 500, 751), at(C, E, 500, 751));
+    // A frame smaller than the box on one axis is cut to the box's
+    // shape, and the anchor places that cut.
+    assert_eq!(at(E, C, 1001, 200), (200, 200, 801, 0));
+}
+
+#[test]
+fn crop_rect_matches_the_reference_for_every_anchor() {
     // The same rectangle as the independent reference, over a grid of
     // frames and boxes on both sides of the frame's size and shape.
-    for w in [1, 2, 5, 99, 300, 451, 1001] {
-        for h in [1, 3, 7, 150, 300, 667] {
-            for (bw, bh) in [
-                (1, 1),
-                (2, 1),
-                (300, 300),
-                (500, 333),
-                (77, 33),
-                (16383, 82),
-            ] {
-                assert_eq!(
-                    crop_rect(w, h, bw, bh),
-                    reference_crop(w, h, bw, bh),
-                    "{w}x{h} into {bw}x{bh}"
-                );
+    for anchor in ANCHORS {
+        for w in [1, 2, 5, 99, 300, 451, 1001] {
+            for h in [1, 3, 7, 150, 300, 667] {
+                for (bw, bh) in [
+                    (1, 1),
+                    (2, 1),
+                    (300, 300),
+                    (500, 333),
+                    (77, 33),
+                    (16383, 82),
+                ] {
+                    assert_eq!(
+                        crop_rect(w, h, bw, bh, anchor),
+                        reference_crop(w, h, bw, bh, anchor),
+                        "{w}x{h} into {bw}x{bh} at {anchor:?}"
+                    );
+                }
             }
         }
     }
@@ -3571,7 +3628,7 @@ fn crop_target_fits_the_axis_that_covers_the_box() {
         Resolved::new(&Params {
             max_width: w,
             max_height: h,
-            resize_mode: ResizeMode::Crop,
+            resize_mode: ResizeMode::Crop(CropAnchor::CENTER),
             ..Params::default()
         })
     };
@@ -3610,7 +3667,11 @@ fn one_free_axis_is_fit_in_every_mode_and_format() {
                 (ow, oh)
             };
             let fit = size(ResizeMode::Inside);
-            assert_eq!(size(ResizeMode::Crop), fit, "crop {target:?} {w}x{h}");
+            assert_eq!(
+                size(ResizeMode::Crop(CropAnchor::CENTER)),
+                fit,
+                "crop {target:?} {w}x{h}"
+            );
             assert_eq!(size(ResizeMode::Outside), fit, "outside {target:?} {w}x{h}");
         }
     }
@@ -3625,7 +3686,7 @@ fn crop_box_past_the_webp_ceiling_keeps_its_shape() {
             max_width: w,
             max_height: h,
             output: Some(target),
-            resize_mode: ResizeMode::Crop,
+            resize_mode: ResizeMode::Crop(CropAnchor::CENTER),
             ..Params::default()
         };
         let c = clamp_to_format(Resolved::new(&p), target);
@@ -3647,7 +3708,7 @@ fn crop_box_past_the_webp_ceiling_keeps_its_shape() {
                 max_width: 20000,
                 max_height: 100,
                 output: Some(target),
-                resize_mode: ResizeMode::Crop,
+                resize_mode: ResizeMode::Crop(CropAnchor::CENTER),
                 ..Params::default()
             },
         )
@@ -3669,7 +3730,7 @@ fn crop_frame_is_the_same_on_the_pixel_fuse() {
     let crop = Resolved::new(&Params {
         max_width: 150,
         max_height: 150,
-        resize_mode: ResizeMode::Crop,
+        resize_mode: ResizeMode::Crop(CropAnchor::CENTER),
         ..Params::default()
     });
     let frame = |jpeg: &[u8], fuse| {
@@ -3830,8 +3891,9 @@ fn outside_is_never_larger_than_the_largest_fit() {
 
 /// Crop must equal "fit on one axis, then crop" done with operations
 /// that already exist: the single-axis fit through the pipeline, and an
-/// exact centred crop of its pixels. This is the reference for every
-/// crop path; a faster path that changes a byte has to say why.
+/// exact crop of its pixels at the anchor's place. This is the
+/// reference for every crop path; a faster path that changes a byte has
+/// to say why.
 #[test]
 fn crop_equals_single_axis_fit_then_crop() {
     let photo = std::fs::read(concat!(
@@ -3884,18 +3946,20 @@ fn crop_equals_single_axis_fit_then_crop() {
             };
             let (iw, ih, mid) = png_out(src, axis.0, axis.1, ResizeMode::Inside);
             let ch = mid.len() / (iw * ih);
-            let (cw, chh, left, top) = reference_crop(iw, ih, bw, bh);
-            let mut want = Vec::with_capacity(cw * chh * ch);
-            for y in top..top + chh {
-                let row = (y * iw + left) * ch;
-                want.extend_from_slice(&mid[row..row + cw * ch]);
+            for anchor in ANCHORS {
+                let (cw, chh, left, top) = reference_crop(iw, ih, bw, bh, anchor);
+                let mut want = Vec::with_capacity(cw * chh * ch);
+                for y in top..top + chh {
+                    let row = (y * iw + left) * ch;
+                    want.extend_from_slice(&mid[row..row + cw * ch]);
+                }
+                let (gw, gh, got) = png_out(src, bw, bh, ResizeMode::Crop(anchor));
+                assert_eq!((gw, gh), (cw, chh), "{name} {bw}x{bh} {anchor:?}: size");
+                assert!(
+                    got == want,
+                    "{name} {bw}x{bh} {anchor:?}: pixels differ from fit-then-crop"
+                );
             }
-            let (gw, gh, got) = png_out(src, bw, bh, ResizeMode::Crop);
-            assert_eq!((gw, gh), (cw, chh), "{name} {bw}x{bh}: size");
-            assert!(
-                got == want,
-                "{name} {bw}x{bh}: pixels differ from fit-then-crop"
-            );
         }
     }
 }

@@ -10,7 +10,7 @@
 //! and encodes as if unset, since effort never changes what is made.
 
 use anyhow::Context;
-use oximg::pipeline::{self, Encoder, ImageFormat, Params, ResizeMode};
+use oximg::pipeline::{self, CropAnchor, Encoder, ImageFormat, Params, ResizeMode};
 
 pub fn print_help() {
     println!(
@@ -164,7 +164,7 @@ pub fn resize(args: &[String]) -> anyhow::Result<()> {
             "--no-auto-rotate" => auto_rotate = Some(false),
             "--crop" | "--outside" => {
                 let mode = if arg == "--crop" {
-                    ResizeMode::Crop
+                    ResizeMode::Crop(CropAnchor::CENTER)
                 } else {
                     ResizeMode::Outside
                 };

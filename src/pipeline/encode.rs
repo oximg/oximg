@@ -860,8 +860,8 @@ pub(super) fn encode_output(
     // Crop cuts the displayed frame here, after resize and rotation,
     // so every path that ends in this function gets the same crop.
     let (dst_w, dst_h) = match p.crop_box() {
-        Some((bw, bh)) => {
-            let (cw, ch, left, top) = super::crop_rect(dst_w, dst_h, bw, bh);
+        Some((bw, bh, anchor)) => {
+            let (cw, ch, left, top) = super::crop_rect(dst_w, dst_h, bw, bh, anchor);
             crop_out8(s, dst_w, channels, (cw, ch), (left, top));
             (cw, ch)
         }

@@ -68,16 +68,77 @@ pub enum ResizeMode {
     /// Scale to fit inside the box. The default.
     #[default]
     Inside,
-    /// Scale until the box is covered, then crop the centre to the
-    /// box's aspect ratio. A source smaller than the box on some axis
-    /// is only cropped to the box's shape.
-    Crop,
+    /// Scale until the box is covered, then crop to the box's aspect
+    /// ratio, keeping the part the anchor names
+    /// ([`CropAnchor::CENTER`] for the middle). A source smaller than
+    /// the box on some axis is only cropped to the box's shape.
+    Crop(CropAnchor),
     /// Scale until the box is covered, and keep the whole frame: one
     /// side matches the box and the other is longer. This is the
     /// frame before the crop, for a page that crops on its own. A
     /// source smaller than the box comes back at its own size. The
     /// longer side stops at 8192 px.
     Outside,
+}
+
+/// Which part of the covering frame [`ResizeMode::Crop`] keeps, one
+/// [`Align`] per axis, as CSS `object-position` keywords do. The
+/// frame overflows the box on one axis only, so only that axis's
+/// alignment moves the crop: on a wide frame a top-left anchor keeps
+/// the same pixels as a left one.
+///
+/// Callers build one and read nothing back: the fields and their
+/// getters stay private, so a later kind of anchor (a focal point, say)
+/// can change what is inside without breaking callers.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub struct CropAnchor {
+    x: Align,
+    y: Align,
+}
+
+impl CropAnchor {
+    /// The middle of the frame: crop's default.
+    pub const CENTER: Self = Self::new(Align::Center, Align::Center);
+
+    /// `x` aligns the crop horizontally (`Start` is the left edge), `y`
+    /// vertically (`Start` is the top edge).
+    pub const fn new(x: Align, y: Align) -> Self {
+        Self { x, y }
+    }
+
+    pub(crate) const fn x(self) -> Align {
+        self.x
+    }
+
+    pub(crate) const fn y(self) -> Align {
+        self.y
+    }
+}
+
+/// Where a [`CropAnchor`] sits on one axis. `#[non_exhaustive]`: a
+/// later release may add positions.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+#[non_exhaustive]
+pub enum Align {
+    /// The left or top edge.
+    Start,
+    #[default]
+    Center,
+    /// The right or bottom edge.
+    End,
+}
+
+impl Align {
+    /// The offset of a span that leaves `free` pixels out. The centre
+    /// rounds down, so an odd margin leaves the extra pixel on the
+    /// right or bottom.
+    fn offset(self, free: usize) -> usize {
+        match self {
+            Align::Start => 0,
+            Align::Center => free / 2,
+            Align::End => free,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -254,7 +315,7 @@ fn clamp_to_format(mut p: Resolved, target: ImageFormat) -> Resolved {
     // Crop promises the box's shape, so a box past the ceiling shrinks
     // as a whole. Capping each side alone would turn 20000x100 into
     // 16383x100 and change the crop's aspect ratio.
-    if let Some((w, h)) = p.crop_box() {
+    if let Some((w, h, _)) = p.crop_box() {
         let long = w.max(h);
         if long > cap {
             let side = |v: u32| {
@@ -315,12 +376,17 @@ fn target_dims(src_w: usize, src_h: usize, p: &Resolved) -> (usize, usize) {
     }
 }
 
-/// The centred rectangle that crop cuts from a resized `w` x `h` frame for
-/// a `box_w` x `box_h` box: the largest rectangle with the box's aspect
-/// ratio that fits in both the frame and the box. Returns
-/// `(crop_w, crop_h, left, top)`. An odd margin leaves the extra pixel
-/// on the right or bottom (offsets round down).
-fn crop_rect(w: usize, h: usize, box_w: u32, box_h: u32) -> (usize, usize, usize, usize) {
+/// The rectangle that crop cuts from a resized `w` x `h` frame for a
+/// `box_w` x `box_h` box: the largest rectangle with the box's aspect
+/// ratio that fits in both the frame and the box, placed by `anchor`.
+/// Returns `(crop_w, crop_h, left, top)`.
+fn crop_rect(
+    w: usize,
+    h: usize,
+    box_w: u32,
+    box_h: u32,
+    anchor: CropAnchor,
+) -> (usize, usize, usize, usize) {
     let (bw, bh) = (box_w as usize, box_h as usize);
     let (cw, ch) = if w >= bw && h >= bh {
         (bw, bh)
@@ -336,7 +402,7 @@ fn crop_rect(w: usize, h: usize, box_w: u32, box_h: u32) -> (usize, usize, usize
             h,
         )
     };
-    (cw, ch, (w - cw) / 2, (h - ch) / 2)
+    (cw, ch, anchor.x().offset(w - cw), anchor.y().offset(h - ch))
 }
 
 /// Proportionally shrink to fit within max_w x max_h (never enlarges).

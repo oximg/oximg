@@ -19,7 +19,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use tokio::sync::{Semaphore, watch};
 
-use oximg::pipeline::{ImageFormat, ResizeMode};
+use oximg::pipeline::{CropAnchor, ImageFormat, ResizeMode};
 
 // The format is the one *resolved* before keying (explicit @fmt token,
 // else Accept negotiation, else None = source format), never the raw
@@ -962,8 +962,10 @@ struct ResizeTask {
 /// The URL word for each resize mode other than the default.
 /// `/resize/{word}/{w}/{h}/{file}` asks for that mode; a URL with no
 /// word is [`ResizeMode::Inside`].
-const MODE_WORDS: [(&str, ResizeMode); 2] =
-    [("crop", ResizeMode::Crop), ("outside", ResizeMode::Outside)];
+const MODE_WORDS: [(&str, ResizeMode); 2] = [
+    ("crop", ResizeMode::Crop(CropAnchor::CENTER)),
+    ("outside", ResizeMode::Outside),
+];
 
 /// The positional path for a request: the signed material on the signed
 /// routes, and the display path in logs.
