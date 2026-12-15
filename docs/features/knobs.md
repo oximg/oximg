@@ -90,7 +90,7 @@ Pass extras to a spawned server with `oximg-ctl --env KEY=VAL …`.
 | `OXIMG_OVERLAP` | `auto` | Fuse JPEG decode with resize+encode |
 | `OXIMG_GIF_ANIMATION` | `1` | `0` = still first frame |
 | `OXIMG_MAX_ANIM_FRAMES` | `200` | Over → first frame, still subject to source caps |
-| `OXIMG_MAX_ANIM_WORK` | `8e6` | encoded frames × post-resize area |
+| `OXIMG_MAX_ANIM_WORK` | `8e6` | encoded frames × output frame area (after the resize, and after the cut on `crop`) |
 | `OXIMG_MAX_ANIM_DECODE_WORK` | unset | Positive integer; sum of max(canvas, rectangle) pixels over all source frames; over → first frame, still subject to source caps |
 | `OXIMG_ANIM_FRAME_STEP` | `1` | Encode every Nth frame |
 
