@@ -1625,6 +1625,35 @@ fn error_response(e: &pipeline::Error, file: &str) -> (StatusCode, String) {
 mod tests {
     use super::*;
 
+    /// Both gems list the crop anchors for `anchor:` (Ruby spells "_"
+    /// where the route spells "-"). An anchor added here and not there
+    /// would be refused by the gems; one dropped here would make the
+    /// gems build URLs the server answers with 400.
+    #[test]
+    fn gem_anchors_match_the_route() {
+        let route: Vec<String> = MODE_WORDS
+            .iter()
+            .filter_map(|(word, _)| word.strip_prefix("crop:"))
+            .map(|a| a.replace('-', "_"))
+            .collect();
+        assert_eq!(route.len(), 8);
+        for (gem, open) in [
+            (
+                include_str!("../rubygem/oximg/lib/oximg.rb"),
+                "ANCHORS = %i[",
+            ),
+            (
+                include_str!("../rubygem/oximg-rails/lib/oximg/server/url_builder.rb"),
+                "ANCHORS = %w[",
+            ),
+        ] {
+            let start = gem.find(open).expect("ANCHORS in the gem") + open.len();
+            let end = start + gem[start..].find(']').unwrap();
+            let listed: Vec<&str> = gem[start..end].split_whitespace().collect();
+            assert_eq!(listed, route, "{open}");
+        }
+    }
+
     /// Issue #8: the conventional level names select a mode instead of
     /// failing startup; anything else is `None`, which the caller turns
     /// into a warning and the `error` default.

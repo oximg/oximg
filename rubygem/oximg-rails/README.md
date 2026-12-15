@@ -30,13 +30,18 @@ Oximg::Server.url_for("photos/a.jpg", width: 750, height: 500, format: :webp)
 
 Oximg::Server.url_for("photos/a.jpg", width: 300, height: 300, mode: :crop)
 #=> ".../resize/crop/300/300/photos/a.jpg"
+
+Oximg::Server.url_for("photos/a.jpg", width: 300, height: 300, mode: :crop, anchor: :top)
+#=> ".../resize/crop:top/300/300/photos/a.jpg"
 ```
 
 The source is fitted within the box and never enlarged. A zero axis is
 unconstrained, so `width: 750` alone is exactly what an `srcset` `w`
 descriptor and a Next.js loader mean. `mode: :crop` covers the box and
 crops the centre to its shape, and `mode: :outside` covers it and keeps
-the whole image; both need `width` and `height`.
+the whole image; both need `width` and `height`. With `mode: :crop`,
+`anchor:` keeps another part: `:top`, `:bottom`, `:left`, `:right`,
+`:top_left`, `:top_right`, `:bottom_left` or `:bottom_right`.
 
 Every setting defaults from the environment, and three of the four
 variables are the ones the server itself reads — so an app deployed

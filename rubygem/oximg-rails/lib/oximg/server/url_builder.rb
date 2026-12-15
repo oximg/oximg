@@ -23,6 +23,11 @@ module Oximg
       # The words of the server's resize modes, +/resize/{mode}/...+.
       MODES = %w[crop outside].freeze
 
+      # The anchors +mode: :crop+ takes as +anchor:+, +/resize/crop:{anchor}/+.
+      # Ruby spells them with "_", the route with "-". Pinned to the
+      # server's own table (MODE_WORDS in src/main.rs) by a test there.
+      ANCHORS = %w[top bottom left right top_left top_right bottom_left bottom_right].freeze
+
       # The options route additionally understands format=auto, which
       # means "negotiate, else the source's own format".
       OPTION_FORMATS = (FORMATS + %w[auto]).freeze
@@ -44,12 +49,15 @@ module Oximg
       #
       # +mode:+ asks for another shape: :crop covers the box and crops
       # the centre to its shape, :outside covers it and keeps the whole
-      # image. Both need +width+ and +height+, as the server does.
+      # image. Both need +width+ and +height+, as the server does. With
+      # :crop, +anchor:+ keeps another part instead of the centre, one of
+      # ANCHORS (:top, :top_left, ...).
       #
       #   builder.resize("photos/a.jpg", width: 750)
       #   builder.resize("photos/a.jpg", width: 750, height: 500, format: :webp)
       #   builder.resize("photos/a.jpg", width: 300, height: 300, mode: :crop)
-      def resize(source, width: 0, height: 0, format: nil, mode: nil)
+      #   builder.resize("photos/a.jpg", width: 300, height: 300, mode: :crop, anchor: :top)
+      def resize(source, width: 0, height: 0, format: nil, mode: nil, anchor: nil)
         w = dimension(width, "width")
         h = dimension(height, "height")
         if w.zero? && h.zero?
@@ -62,8 +70,14 @@ module Oximg
           if w.zero? || h.zero?
             raise ArgumentError, "mode: :#{name} needs both width and height"
           end
+          unless anchor.nil?
+            raise ArgumentError, "anchor: needs mode: :crop, not :#{name}" unless name == "crop"
+
+            name = "crop:#{token(anchor.to_s.tr("-", "_"), ANCHORS, "anchor").tr("_", "-")}"
+          end
           route = "/resize/#{name}/"
         end
+        raise ArgumentError, "anchor: needs mode: :crop" if mode.nil? && !anchor.nil?
         file = source_path(source)
         file = "#{file}@#{token(format, FORMATS, "format")}" unless format.nil?
         build("#{route}#{w}/#{h}/", file)

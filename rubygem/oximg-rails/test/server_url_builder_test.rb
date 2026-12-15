@@ -46,6 +46,30 @@ class Oximg::ServerUrlBuilderTest < Oximg::Test
       signed.resize("photo.jpg", width: 100, height: 100, mode: :crop)
   end
 
+  # The anchor joins the mode word with ":", as the server spells it.
+  def test_puts_the_crop_anchor_in_the_mode_word
+    assert_equal "https://img.example.com/resize/crop:top-left/300/300/photos/a.jpg",
+      unsigned.resize("photos/a.jpg", width: 300, height: 300, mode: :crop, anchor: :top_left)
+    assert_equal "https://img.example.com/resize/crop:bottom/300/300/photos/a.jpg@webp",
+      unsigned.resize("photos/a.jpg", width: 300, height: 300, mode: :crop, anchor: "Bottom", format: :webp)
+  end
+
+  def test_rejects_a_misplaced_or_unknown_anchor
+    assert_raises(ArgumentError) { unsigned.resize("a.jpg", width: 300, height: 300, anchor: :top) }
+    assert_raises(ArgumentError) do
+      unsigned.resize("a.jpg", width: 300, height: 300, mode: :outside, anchor: :top)
+    end
+    assert_raises(ArgumentError) do
+      unsigned.resize("a.jpg", width: 300, height: 300, mode: :crop, anchor: :center)
+    end
+  end
+
+  # Same vector as the server's signed_urls_cover_the_mode test.
+  def test_signs_the_crop_anchor
+    assert_equal "https://img.example.com/2kaX3rqnlWy47jwCsVwSfecCxfDuabg6tA8lPNyrzkk/resize/crop:top-left/100/100/photo.jpg",
+      signed.resize("photo.jpg", width: 100, height: 100, mode: :crop, anchor: :top_left)
+  end
+
   def test_appends_the_format_token
     assert_equal "https://img.example.com/resize/750/0/photos/a.jpg@webp",
       unsigned.resize("photos/a.jpg", width: 750, format: :webp)
