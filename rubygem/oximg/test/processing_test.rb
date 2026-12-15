@@ -37,6 +37,22 @@ class Oximg::ProcessingTest < Oximg::Test
     end
   end
 
+  # photo.jpg is wide, so a square crop moves only on x: :top_left keeps
+  # the same pixels as :left, and both differ from the centre.
+  def test_a_crop_anchor_reaches_the_binary
+    in_tmpdir do |dir|
+      crop = lambda do |anchor|
+        out = File.join(dir, "#{anchor || "centre"}.png")
+        Oximg.resize(fixture("photo.jpg"), out, width: 100, height: 100, mode: :crop, anchor: anchor)
+        File.binread(out)
+      end
+      left = crop.call(:left)
+      assert_equal left, crop.call(:top_left)
+      refute_equal left, crop.call(nil)
+      refute_equal left, crop.call(:right)
+    end
+  end
+
   def test_a_zero_axis_is_unconstrained
     in_tmpdir do |dir|
       out = File.join(dir, "out.jpg")

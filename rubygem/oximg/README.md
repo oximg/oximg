@@ -33,7 +33,7 @@ the name does not say, and `:gif` is not a `format:` you can ask for.
 ```ruby
 Oximg.resize(source, destination, width: 0, height: 0,
              quality: nil, format: nil, preset: nil,
-             icc: nil, auto_rotate: nil, mode: nil)
+             icc: nil, auto_rotate: nil, mode: nil, anchor: nil)
 ```
 
 The source is fitted within `width` x `height` and **never enlarged**. A
@@ -42,10 +42,13 @@ an `srcset` `w` descriptor means — and the default `0 x 0` re-encodes at
 the source's own size, which is how you ask for compression without a
 resize. `mode: :crop` covers the box and crops the centre to its shape,
 and `mode: :outside` covers it and keeps the whole image; both need
-`width` and `height`:
+`width` and `height`. With `mode: :crop`, `anchor:` keeps another part
+instead of the centre: `:top`, `:bottom`, `:left`, `:right`,
+`:top_left`, `:top_right`, `:bottom_left` or `:bottom_right`:
 
 ```ruby
 Oximg.resize("photo.jpg", "smaller.jpg", quality: 70)
+Oximg.resize("photo.jpg", "card.jpg", width: 300, height: 300, mode: :crop, anchor: :top)
 ```
 
 | Option | Meaning |
@@ -56,6 +59,8 @@ Oximg.resize("photo.jpg", "smaller.jpg", quality: 70)
 | `preset` | `:jpegli` (default — maximum quality per byte), `:fast`, `:small` |
 | `icc` | `:keep` or `:strip` the source's colour profile. Default: `OXIMG_ICC`, else keep |
 | `auto_rotate` | `false` keeps the stored orientation, `true` applies the EXIF one. Default: `OXIMG_AUTO_ROTATE`, else true |
+| `mode` | `:crop` or `:outside`. Default: fit inside the box. Needs `width` and `height` |
+| `anchor` | The part that `mode: :crop` keeps: `:top`, `:bottom`, `:left`, `:right`, `:top_left`, `:top_right`, `:bottom_left` or `:bottom_right`. Default: the centre |
 
 `icc` and `auto_rotate` apply to that call only, and win over the
 environment, so a threaded job runner can treat one image differently

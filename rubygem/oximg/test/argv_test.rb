@@ -37,6 +37,30 @@ class Oximg::ArgvTest < Oximg::Test
     assert_equal 5, argv("/a.jpg", "/b.jpg", width: 100, height: 100, mode: nil).size
   end
 
+  def test_passes_a_crop_anchor
+    assert_equal ["--crop=top-left"],
+      argv("/a.jpg", "/b.jpg", width: 100, height: 100, mode: :crop, anchor: :top_left)[5..]
+    assert_equal ["--crop=bottom"],
+      argv("/a.jpg", "/b.jpg", width: 100, height: 100, mode: :crop, anchor: "Bottom")[5..]
+    assert_equal ["--crop=bottom-right"],
+      argv("/a.jpg", "/b.jpg", width: 100, height: 100, mode: :crop, anchor: "bottom-right")[5..]
+  end
+
+  # An anchor only means something to a crop, and only the listed ones
+  # exist: saying so here names the Ruby argument.
+  def test_rejects_a_misplaced_or_unknown_anchor
+    assert_raises(ArgumentError) { argv("/a.jpg", "/b.jpg", width: 100, height: 100, anchor: :top) }
+    assert_raises(ArgumentError) do
+      argv("/a.jpg", "/b.jpg", width: 100, height: 100, mode: :outside, anchor: :top)
+    end
+    assert_raises(ArgumentError) do
+      argv("/a.jpg", "/b.jpg", width: 100, height: 100, mode: :crop, anchor: :center)
+    end
+    assert_raises(ArgumentError) do
+      argv("/a.jpg", "/b.jpg", width: 100, height: 100, mode: :crop, anchor: :left_top)
+    end
+  end
+
   def test_rejects_a_mode_with_a_zero_axis_or_an_unknown_mode
     assert_raises(ArgumentError) { argv("/a.jpg", "/b.jpg", width: 100, mode: :crop) }
     assert_raises(ArgumentError) { argv("/a.jpg", "/b.jpg", height: 100, mode: :outside) }
