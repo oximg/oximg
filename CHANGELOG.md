@@ -47,10 +47,23 @@ HTTP interface without notice.
   `oximg-ctl resize --crop` and `--outside`, and `mode: :crop` or
   `mode: :outside` in the Ruby gems' `Oximg.resize` and
   `Oximg::Server.url_for`.
+- **Crop anchors**: `GET /resize/crop:{anchor}/{w}/{h}/{file}` keeps
+  another part of the image instead of the centre. The anchor is
+  `top`, `bottom`, `left`, `right`, `top-left`, `top-right`,
+  `bottom-left` or `bottom-right`. Only the axis that overflows the box
+  moves the crop, so on a wide image `crop:top-left` is `crop:left`.
+  The anchor is part of the signed path. `%3A` works in place of `:`,
+  as `encodeURIComponent` writes it. Any other word, such as
+  `crop:center` or `crop:left-top`, is a 400. The CLI takes the same
+  names: `oximg resize ... --crop=top-left`, also through
+  `oximg-ctl resize`. In the Ruby gems, `anchor: :top_left` (with
+  `mode: :crop`) reaches `Oximg.resize` and `Oximg::Server.url_for`.
 - `pipeline::ResizeMode`, set with `Params::resize_mode`: `Inside`
-  (the default, the fit as before), `Crop` and `Outside`. It is
-  `#[non_exhaustive]`. With one axis free, the library treats every
-  mode as the fit.
+  (the default, the fit as before), `Crop(CropAnchor)` and `Outside`.
+  It is `#[non_exhaustive]`. `CropAnchor::new(x, y)` takes one
+  `pipeline::Align` (`Start`, `Center`, `End`) per axis, and
+  `CropAnchor::CENTER` is the middle. With one axis free, the library
+  treats every mode as the fit.
 
 ### Changed
 
