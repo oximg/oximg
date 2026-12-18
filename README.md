@@ -26,6 +26,12 @@ and level on AVIF on x86-64 (see [Benchmarks](#benchmarks)).
   what `srcset` `w` descriptors and Next.js loaders emit), and
   `{file}` may span directories, so S3-style prefixes and nested trees
   are addressable as-is. Optional imgproxy-style HMAC URL signing.
+  A mode word asks for another shape: `/resize/crop/300/300/…`
+  covers the box and crops the centre (`crop:top`, `crop:left`,
+  `crop:top-left` and the like keep another part), and
+  `/resize/outside/300/300/…` covers it and keeps the whole image, up
+  to 8192 px on the longer side. Neither enlarges, and both need both
+  axes.
 - **Cloudflare Images URL compatibility**: mount a second route
   (`OXIMG_OPTIONS_PREFIX`) speaking the option-list grammar —
   `/image/width=750,quality=80/path/to/photo.png` — so URLs built for
@@ -342,8 +348,9 @@ gate, the Ruby gems, license compliance, fuzzing — is in
 ## Serving
 
 **URL grammars.** The positional route is
-`/resize/{w}/{h}/{file}[@fmt]`; `0` leaves an axis unconstrained, and
-`{file}` may span directories. Setting `OXIMG_OPTIONS_PREFIX` mounts a
+`/resize/[{mode}/]{w}/{h}/{file}[@fmt]`; `0` leaves an axis
+unconstrained, `{mode}` is `crop`, `crop:{anchor}` or `outside` (no
+word is the plain fit), and `{file}` may span directories. Setting `OXIMG_OPTIONS_PREFIX` mounts a
 second route speaking the Cloudflare Images option grammar at that
 prefix:
 
@@ -704,7 +711,7 @@ an image a browser will happily display.
 |---|---|---|
 | `OXIMG_GIF_ANIMATION` | `1` | `0` renders every animated GIF as its still first frame, i.e. 0.11.0 behaviour |
 | `OXIMG_MAX_ANIM_FRAMES` | `200` | Source frames an animation may carry before it degrades to a still. Bounds frame count; use the decode-work cap below to also price frame area |
-| `OXIMG_MAX_ANIM_WORK` | `8,000,000` | Encoded frames x **post-resize** frame area, in pixels — the product that predicts encode time, which is what dominates an animation (3018 ms of a 3213 ms worst case). The default admits the measured corpus' worst in-budget file (26 frames of 1280x720 into a 512 box, ~6.8 Mpx, 517 ms) and refuses its worst overall (~34 Mpx, 3.2 s). Because it is measured *after* the resize, a small output box is what buys an expensive source back: the same source that is refused at native size fits into a thumbnail |
+| `OXIMG_MAX_ANIM_WORK` | `8,000,000` | Encoded frames x **output** frame area (after the resize, and after the cut on `crop`), in pixels — the product that predicts encode time, which is what dominates an animation (3018 ms of a 3213 ms worst case). The default admits the measured corpus' worst in-budget file (26 frames of 1280x720 into a 512 box, ~6.8 Mpx, 517 ms) and refuses its worst overall (~34 Mpx, 3.2 s). Because it is measured *after* the resize, a small output box is what buys an expensive source back: the same source that is refused at native size fits into a thumbnail |
 | `OXIMG_MAX_ANIM_DECODE_WORK` | unset | Optional source-side work cap: sum of `max(canvas area, frame rectangle area)` over **all** source frames, in pixels. Checked before animation decode; over it, serve the first frame. Positive integer; unset preserves existing behavior. Neither a smaller output nor frame stepping reduces it |
 | `OXIMG_ANIM_FRAME_STEP` | `1` | Encode every Nth frame. Total play time is preserved (a skipped frame extends the previous frame's duration), so this costs smoothness, not fidelity — which is why it is off by default. `2` roughly halves encode cost |
 

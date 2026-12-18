@@ -124,10 +124,11 @@ pub(crate) struct Config {
     /// before it degrades to a still. The independent decode-work cap
     /// also prices frame area, which output resizing cannot reduce.
     pub max_anim_frames: usize,
-    /// OXIMG_MAX_ANIM_WORK: encoded frames x post-resize frame area, in
-    /// pixels — the product that predicts encode time, which is what
-    /// dominates an animation (docs/gif-evaluation.md §5). Over it, the
-    /// request degrades to a still rather than failing.
+    /// OXIMG_MAX_ANIM_WORK: encoded frames x output frame area (after
+    /// the resize, and after the cut on crop), in pixels — the product
+    /// that predicts encode time, which is what dominates an animation
+    /// (docs/gif-evaluation.md §5). Over it, the request degrades to a
+    /// still rather than failing.
     pub max_anim_work: u64,
     /// OXIMG_MAX_ANIM_DECODE_WORK: sum of max(canvas area, frame
     /// rectangle area) over every source frame. None leaves this CPU

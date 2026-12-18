@@ -391,6 +391,42 @@ fn get_maps_error_classes() {
     assert_eq!(v["status"], 200);
 }
 
+/// Crop anchors over HTTP: the anchor rides in the mode word, a wide
+/// source moves only on x, and a word that is not on the list (the
+/// centre, another order) is the positional route's 400. `%3A` is the
+/// same word as `:`.
+/// photo.jpg is 200x150.
+#[test]
+fn get_crop_anchors() {
+    let get = |path: &str| {
+        let (code, v) = run(&["get", path]);
+        assert_eq!(code, 0, "{v}");
+        v
+    };
+    let left = get("/resize/crop:left/100/100/photo.jpg");
+    assert_eq!(left["status"], 200, "{left}");
+    assert_eq!(left["probe"]["width"], 100);
+    assert_eq!(left["probe"]["height"], 100);
+    let top_left = get("/resize/crop:top-left/100/100/photo.jpg");
+    assert_eq!(top_left["sha256"], left["sha256"], "{top_left}");
+    let centre = get("/resize/crop/100/100/photo.jpg");
+    assert_ne!(centre["sha256"], left["sha256"], "{centre}");
+    // encodeURIComponent's spelling of the same word.
+    let encoded = get("/resize/crop%3Aleft/100/100/photo.jpg");
+    assert_eq!(encoded["sha256"], left["sha256"], "{encoded}");
+    for path in [
+        "/resize/crop:center/100/100/photo.jpg",
+        "/resize/crop:left-top/100/100/photo.jpg",
+    ] {
+        // The body is axum's, not ours, so only the status is pinned.
+        let v = get(path);
+        assert_eq!(v["status"], 400, "{v}");
+    }
+    let v = get("/resize/crop:top/100/0/photo.jpg");
+    assert_eq!(v["status"], 400, "{v}");
+    assert_eq!(v["body_text"], "crop:top needs both width and height");
+}
+
 #[test]
 fn get_cross_format_token() {
     let (code, v) = run(&["get", "/resize/100/100/photo.jpg@webp", "--expect", "200"]);
@@ -2235,5 +2271,45 @@ fn gif_reports_other_policies_without_scanning_when_disabled() {
     assert!(
         v.get("gif_animation").is_none(),
         "diagnostic is opt-in: {v}"
+    );
+}
+
+/// The resize modes through the control plane: `--crop` and `--outside`
+/// reach `oximg resize`, the JSON reports the shape each one promises,
+/// and a 0 axis comes back as the CLI's usage error. photo.jpg is
+/// 200x150.
+#[test]
+fn resize_modes_pass_through() {
+    let dims = |v: &Value| (v["probe"]["width"].as_u64(), v["probe"]["height"].as_u64());
+    let (code, v) = run(&["resize", &fixture("photo.jpg"), "100", "100", "--crop"]);
+    assert_eq!(code, 0, "{v}");
+    assert_eq!(dims(&v), (Some(100), Some(100)));
+    let (code, v) = run(&["resize", &fixture("photo.jpg"), "100", "100", "--outside"]);
+    assert_eq!(code, 0, "{v}");
+    assert_eq!(dims(&v), (Some(133), Some(100)));
+    let (code, v) = run(&["resize", &fixture("photo.jpg"), "100", "0", "--crop"]);
+    assert_eq!(code, 2, "{v}");
+    assert!(v["error"].as_str().unwrap().contains("need both"), "{v}");
+    // An anchor: the CLI and the route make the same bytes from one
+    // table of names.
+    let (code, cli) = run(&["resize", &fixture("photo.jpg"), "100", "100", "--crop=left"]);
+    assert_eq!(code, 0, "{cli}");
+    let (code, http) = run(&["get", "/resize/crop:left/100/100/photo.jpg"]);
+    assert_eq!(code, 0, "{http}");
+    assert_eq!(cli["sha256"], http["sha256"], "{cli} {http}");
+    let (code, v) = run(&[
+        "resize",
+        &fixture("photo.jpg"),
+        "100",
+        "100",
+        "--crop=centre",
+    ]);
+    assert_eq!(code, 2, "{v}");
+    assert!(
+        v["error"]
+            .as_str()
+            .unwrap()
+            .contains("unknown --crop anchor"),
+        "{v}"
     );
 }
