@@ -50,6 +50,16 @@ module Oximg
   # What `resize` and `strip` may do with an embedded colour profile.
   ICC_MODES = %i[keep strip].freeze
 
+  # Resize modes other than the default fit, spelled as the CLI's
+  # --crop and --outside.
+  MODES = %i[crop outside].freeze
+
+  # The anchors +mode: :crop+ takes as +anchor:+, the part of the image
+  # the crop keeps. Ruby spells them with "_"; the CLI's --crop=ANCHOR
+  # and the route spell them with "-". Pinned to the binary's own table
+  # (MODE_WORDS in src/main.rs) by a test there.
+  ANCHORS = %i[top bottom left right top_left top_right bottom_left bottom_right].freeze
+
   # The OXIMG_* pipeline knobs an +env:+ may set for one call. Pinned to
   # the binary's own inventory (KNOBS in src/config.rs) by a test there,
   # so a knob the binary gains or drops cannot drift from this list.
@@ -189,6 +199,13 @@ module Oximg
     # extension, else the source's own format. Returns the destination
     # path.
     #
+    # +mode:+ asks for another shape. :crop covers the box and crops
+    # the centre to the box's shape; :outside covers the box and keeps
+    # the whole image, up to 8192 px on the longer side. Neither
+    # enlarges, and both need +width+ and +height+. With :crop,
+    # +anchor:+ keeps another part instead of the centre, one of
+    # ANCHORS (:top, :top_left, ...).
+    #
     # +icc:+ (:keep or :strip) and +auto_rotate:+ (true or false)
     # override the binary's OXIMG_ICC and OXIMG_AUTO_ROTATE for this
     # call only; nil leaves them to the environment (default: keep the
@@ -200,11 +217,11 @@ module Oximg
     # threaded job runner. Names must be in KNOBS; nil unsets a name
     # for the call. The binary validates the values, fail-closed.
     def resize(source, destination, width: 0, height: 0, quality: nil, format: nil, preset: nil,
-      icc: nil, auto_rotate: nil, env: nil)
+      icc: nil, auto_rotate: nil, mode: nil, anchor: nil, env: nil)
       output = expand(destination, "destination")
       argv = resize_argv(source, output,
         width: width, height: height, quality: quality, format: format, preset: preset,
-        icc: icc, auto_rotate: auto_rotate)
+        icc: icc, auto_rotate: auto_rotate, mode: mode, anchor: anchor)
       Binary.run(*argv, env: knob_env(env))
       output
     end
@@ -376,7 +393,7 @@ module Oximg
     # it is the honest way to see what a call turns into — and the way
     # to test that without a binary present.
     def resize_argv(source, destination, width: 0, height: 0, quality: nil, format: nil, preset: nil,
-      icc: nil, auto_rotate: nil)
+      icc: nil, auto_rotate: nil, mode: nil, anchor: nil)
       argv = [
         "resize",
         expand(source, "source"),
@@ -389,6 +406,23 @@ module Oximg
       argv.push("--preset", token(preset, PRESETS, "preset")) unless preset.nil?
       argv.push("--icc", token(icc, ICC_MODES, "icc")) unless icc.nil?
       argv.push(boolean(auto_rotate, "auto_rotate") ? "--auto-rotate" : "--no-auto-rotate") unless auto_rotate.nil?
+      unless mode.nil?
+        name = token(mode, MODES, "mode")
+        # A mode is a shape, and a zero axis leaves none: the CLI refuses
+        # it, and saying so here names the Ruby argument.
+        if width.zero? || height.zero?
+          raise ArgumentError, "mode: :#{name} needs both width and height"
+        end
+        flag = "--#{name}"
+        unless anchor.nil?
+          raise ArgumentError, "anchor: needs mode: :crop, not :#{name}" unless name == "crop"
+
+          flag = "--crop=#{anchor_word(anchor)}"
+        end
+        argv.push(flag)
+      end
+      raise ArgumentError, "anchor: needs mode: :crop" if mode.nil? && !anchor.nil?
+
       argv
     end
 
@@ -573,6 +607,11 @@ module Oximg
       end
 
       token
+    end
+
+    # :top_left (or "top-left") to the CLI's "top-left".
+    def anchor_word(anchor)
+      token(anchor.to_s.tr("-", "_"), ANCHORS, "anchor").tr("_", "-")
     end
   end
 end

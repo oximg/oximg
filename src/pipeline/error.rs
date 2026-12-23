@@ -56,6 +56,11 @@ pub enum ErrorKind {
     /// An internal processing fault — encoder, worker infrastructure.
     /// Our fault. (HTTP: 500.)
     Internal,
+    /// The [`Params`](super::Params) contradict each other: a
+    /// [`ResizeMode`](super::ResizeMode) other than `Inside` with one
+    /// axis left free. Reported before the source is read or fetched.
+    /// The caller's fault; the message is safe to return. (HTTP: 400.)
+    InvalidParams,
 }
 
 /// A classified pipeline failure. See [`ErrorKind`] for the taxonomy
@@ -103,6 +108,14 @@ impl Error {
             ErrorKind::Undecodable
         };
         Error { kind, inner }
+    }
+
+    /// A request that no source can satisfy, refused before any I/O.
+    pub(crate) fn invalid_params(message: &'static str) -> Error {
+        Error {
+            kind: ErrorKind::InvalidParams,
+            inner: anyhow::anyhow!(message),
+        }
     }
 
     /// Classify a failure reading a caller's reader. No bytes have

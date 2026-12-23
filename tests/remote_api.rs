@@ -341,3 +341,21 @@ fn sequential_fetches_reuse_the_connection() {
         "4 sequential fetches must share one pooled connection"
     );
 }
+
+/// A mode with one axis free fails before the fetch. Nothing listens on
+/// the port, so a fetch would be `Upstream` instead.
+#[test]
+fn a_mode_with_a_free_axis_fails_before_the_fetch() {
+    init();
+    let p = Params {
+        max_width: 100,
+        resize_mode: pipeline::ResizeMode::Outside,
+        ..Params::default()
+    };
+    let e = pipeline::process_url("http://127.0.0.1:1/photo.jpg", &p).unwrap_err();
+    assert_eq!(e.kind(), ErrorKind::InvalidParams);
+    let e = pipeline::process_gcs("test-bucket", "missing.jpg", &p).unwrap_err();
+    assert_eq!(e.kind(), ErrorKind::InvalidParams);
+    let e = pipeline::process_s3("test-bucket", "missing.jpg", &p).unwrap_err();
+    assert_eq!(e.kind(), ErrorKind::InvalidParams);
+}
